@@ -181,14 +181,15 @@
 #' the second, is computed exactly as a comparison of a relies-mainly claim with factor 2, with the interval of the
 #' interval rule (the standard error tripled for such a pair), the smallest relevant difference, the requirement of a
 #' difference beyond Monte Carlo error, and the Monte Carlo rule.
-#' The comparison is supported if the first predictor's PFI exceeds twice the second's by this criterion,
-#' contradicted if the second's exceeds twice the first's (the mirrored ratio comparison is supported), and open
-#' otherwise, as an unresolved threat (reason `"dependent_pair"`).
+#' To establish an order, exactly one of the two mirrored contrasts must pass,
+#' and the predictor it favors must have positive mean PFI and higher mean PFI than its competitor.
+#' The comparison is supported if that predictor is the first and contradicted if it is the second.
+#' Otherwise it remains open (reason `"dependent_pair"`).
+#' For example, if both predictors have negative mean PFI, both twofold contrasts can be positive.
 #' The comparison's own interval does not decide it: the threat bears on that interval, and evidence on which an
 #' unresolved threat bears cannot contradict a property, as in the article.
-#' Within a correlated pair, a supported comparison of a relies-mainly claim therefore entails the supported comparison
-#' of the top-k claim on the same predictors and importance: both rest on the same ratio comparison, as does a
-#' comparison of a relies-mainly claim with a factor below 2.
+#' For a leader with positive mean PFI, a supported twofold lead within a correlated pair also supports its
+#' top-k comparison on the same importance estimates.
 #' New data settle an open comparison only if one of the two predictors has at least twice the other's PFI; the
 #' observation names the pair, its \eqn{R^2}, and both ratio comparisons, and says that a claim about the pair
 #' (grouped PFI) or about a fitted model does not need that margin; [csdg_assess()] lists the grouped PFI among the
@@ -378,9 +379,9 @@
 #'   least .16 is decided by the ratio criterion, and the comparisons of relies-mainly claims with a factor of at
 #'   least 2 between such predictors are decided by their own interval with the standard error tripled.
 #' @param tie_decision How the tie rule decides a comparison in its scope under the scopes `"no_ratio"` and `"order"`:
-#'   `"ratio"` (default) by the ratio criterion, as the corresponding ratio comparison with factor 2 (supported if the
-#'   first predictor's PFI exceeds twice the second's, contradicted if the second's exceeds twice the first's, open
-#'   otherwise); `"open"` leaves every comparison in the scope open whatever its interval shows (the rule evaluated in
+#'   `"ratio"` (default) requires exactly one twofold contrast to pass and its favored predictor to have
+#'   positive mean PFI exceeding the other's mean PFI.
+#'   `"open"` leaves every comparison in the scope open whatever its interval shows (the rule evaluated in
 #'   the article's validation simulation of the defaults in Supplement C, kept to reproduce it).
 #'   Under the scope `"all"`, every comparison in the scope is open.
 #' @param judgments Optional [csdg_judge()] result or list of them, for properties that cannot be computed, such as
@@ -406,7 +407,7 @@
 #'   and the columns of the tie rule: `tie_rule` (`""` outside the rule, `"ratio"` for a comparison decided by the
 #'   ratio criterion, `"open"` for one it leaves open), `ratio` (2), the ratio comparison of the predictor with the
 #'   other predictor (`ratio_estimate`, `ratio_lower`, `ratio_upper`, `ratio_status`, `ratio_reason`), the mirrored
-#'   one (`mirror_*`), and `ratio_mc` (the Monte Carlo rule alone keeps one of them from being supported)), and the
+#'   one (`mirror_*`), and `ratio_mc` (only the Monte Carlo precision check prevents a decision)), and the
 #'   other predictor with the largest mean PFI in `largest_other`; `details$minimum_importance` and
 #'   `details$procedure` have `holding_factor` as well (for the minimum importance, against the minimum, and `NA` for
 #'   a supported minimum importance, which needs no interval); `details$range_note` holds the note on the calibrated
@@ -1007,8 +1008,8 @@ print.CSDGJudgment = function(x, ...) {
 # decided by the ratio criterion, and "open" for one that the rule leaves open (reason "dependent_pair"); `ratio` is
 # the ratio of the criterion; `ratio_*` hold the ratio comparison of the predictor with the other predictor (PFI of the
 # predictor minus twice that of the other), `mirror_*` the mirrored one (PFI of the other minus twice that of the
-# predictor), both computed as a relies-mainly comparison (NA where the criterion was not applied); `ratio_mc` is TRUE
-# if the Monte Carlo rule alone keeps one of them from being supported, so that PFI with 500 permutations per fold can
+# predictor), both computed as a relies-mainly comparison (NA where the criterion was not applied). `ratio_mc` is TRUE
+# if the Monte Carlo rule alone prevents a decision, so that PFI with 500 permutations per fold can
 # decide the comparison.
 .csdg_tie_columns = function(tab) {
   n = nrow(tab)
@@ -1030,9 +1031,9 @@ print.CSDGJudgment = function(x, ...) {
 # twice that of the second (`value_of()` and `raw_of()` give the fold values and the permutation values), is computed
 # exactly as a comparison of a relies-mainly claim with factor 2 (.csdg_margin(): the interval of the interval rule,
 # whose factor reads the same R^2, the smallest relevant difference, the requirement of a difference beyond Monte
-# Carlo error, and the Monte Carlo rule). The comparison is supported if this ratio comparison is supported,
-# contradicted if the mirrored one (the second minus twice the first) is supported, and open otherwise, as an
-# unresolved threat (reason "dependent_pair"). Under the scope "all" and with `tie_decision = "open"`, a comparison in
+# Carlo error, and the Monte Carlo rule). Exactly one contrast must pass, and its favored predictor must have
+# a positive mean PFI exceeding the other's. Otherwise the comparison remains open (reason "dependent_pair").
+# Under the scope "all" and with `tie_decision = "open"`, a comparison in
 # the scope is open whatever its interval shows. The threat bears on the interval of the comparison itself, so the
 # interval of the comparison does not decide it: evidence on which an unresolved threat bears cannot contradict a
 # property (the precedence of the article). PFI only: LOCO measures the information a predictor does not share with
@@ -1062,9 +1063,11 @@ print.CSDGJudgment = function(x, ...) {
     j = tab$predictor[[i]]
     l = tab$versus[[i]]
     # The ratio comparison and its mirror, each as a relies-mainly comparison (not strict, as for "mainly").
-    forward = .csdg_margin(view, j, l, value_of(j), value_of(l), raw_of(j), raw_of(l), ratio, strict = FALSE,
+    first = value_of(j)
+    second = value_of(l)
+    forward = .csdg_margin(view, j, l, first, second, raw_of(j), raw_of(l), ratio, strict = FALSE,
       rule = criteria$interval_rule)
-    mirror = .csdg_margin(view, l, j, value_of(l), value_of(j), raw_of(l), raw_of(j), ratio, strict = FALSE,
+    mirror = .csdg_margin(view, l, j, second, first, raw_of(l), raw_of(j), ratio, strict = FALSE,
       rule = criteria$interval_rule)
     tab$ratio[[i]] = ratio
     tab$ratio_estimate[[i]] = forward$estimate
@@ -1082,10 +1085,14 @@ print.CSDGJudgment = function(x, ...) {
       identical(margin$reason, "mc_precision") && identical(.csdg_margin_status(margin$estimate, margin$lower,
         margin$upper, margin$mc_threshold, view$delta, criteria$interval_rule, strict = FALSE), "supported")
     }
-    tab$ratio_mc[[i]] = blocked(forward) || blocked(mirror)
-    decided = if (identical(forward$status, "supported")) {
+    # Both twofold contrasts can pass when both means are negative. Keep the contrast results for inspection.
+    difference = mean(first - second)
+    first_eligible = difference > 0 && mean(first) > 0 && mirror$status != "supported"
+    second_eligible = difference < 0 && mean(second) > 0 && forward$status != "supported"
+    tab$ratio_mc[[i]] = (first_eligible && blocked(forward)) || (second_eligible && blocked(mirror))
+    decided = if (first_eligible && forward$status == "supported") {
       "supported"
-    } else if (identical(mirror$status, "supported")) {
+    } else if (second_eligible && mirror$status == "supported") {
       "contradicted"
     } else {
       NA_character_

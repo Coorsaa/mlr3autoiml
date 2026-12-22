@@ -378,9 +378,10 @@
   value = criteria$tie_ratio %||% .csdg_tie_ratio
   ratio = if (isTRUE(all.equal(value, 2))) "twice" else sprintf("%s times", format(value))
   sprintf(paste("%s is decided by the ratio criterion if its two predictors predict each other with R^2 of at least %s",
-    "(tie rule): supported if the PFI of the first exceeds %s that of the second and contradicted if the PFI of the",
-    "second exceeds %s that of the first, each as in a relies-mainly comparison%s, and open otherwise."),
-    subject, cutoff, ratio, ratio, widened)
+    "(tie rule). Compare each predictor's PFI with %s the other's as in a relies-mainly comparison%s.",
+    "Exactly one contrast must pass, and the predictor it favors must have positive mean PFI exceeding the other's.",
+    "If the first predictor qualifies, the comparison is supported. If the second qualifies, it is contradicted.",
+    "Otherwise it remains open."), subject, cutoff, ratio, widened)
 }
 
 # The subject of the criterion of the tie rule: `subject` ("A comparison"), or, under the scope "no_ratio", for a
@@ -392,11 +393,18 @@
     .csdg_lower_first(subject))
 }
 
+# A twofold contrast can pass without establishing an order when mean PFI is nonpositive.
+.csdg_ratio_open_reason = function(row) {
+  passed = sum(c(row$ratio_status, row$mirror_status) == "supported", na.rm = TRUE)
+  if (passed == 2L) return("both ratio comparisons pass, so neither establishes a unique order")
+  if (passed == 1L) return("the passing contrast does not favor a predictor with positive and higher mean PFI")
+  "neither ratio comparison is supported"
+}
+
 # Texts of a comparison that the tie rule leaves open (reason "dependent_pair"): `note` continues "The difference ..."
 # in the observation, `alternatives` names the claims that do not need the comparison, and `reason` is the short reason
-# of the summary. With the ratio criterion (see .csdg_mark_dependent()), the comparison is open because neither ratio
-# comparison is supported, and new data settle it only if one predictor has at least twice the other's PFI; for a
-# comparison with a margin factor between 1 and 2 (a relies-mainly claim with factor 1.5, for example), the note names
+# of the summary. With the ratio criterion (see .csdg_mark_dependent()), the comparison is open when neither direction
+# meets the requirements for an order. For a comparison with a margin factor between 1 and 2, the note names
 # the factor. Under the scope "all" (the default for a sparse learner) or with tie_decision = "open", it is open
 # whatever its interval shows, and new data do not settle it.
 .csdg_tie_open_text = function(row, criteria, lab = identity) {
@@ -415,7 +423,7 @@
       sprintf(paste("and only the Monte Carlo rule keeps a ratio comparison open here (%s), so PFI with %d",
         "permutations per fold can decide the comparison."), margins, repetitions)
     } else {
-      sprintf("and neither ratio comparison is supported here (%s).", margins)
+      sprintf("and %s here (%s).", .csdg_ratio_open_reason(row), margins)
     }
     factor = row$factor %||% 1
     subject = if (is.na(factor) || isTRUE(all.equal(factor, 1))) "their order" else
@@ -430,8 +438,7 @@
         sprintf(paste("%s predict each other with R^2 = %s (tie rule), and the Monte Carlo rule keeps their ratio",
           "comparison open; compute PFI with %d permutations per fold"), pair, r2, repetitions)
       } else {
-        sprintf(paste("%s predict each other with R^2 = %s (tie rule), and neither ratio comparison (one PFI against",
-          "twice the other) is supported"), pair, r2)
+        sprintf("%s predict each other with R^2 = %s (tie rule), and %s", pair, r2, .csdg_ratio_open_reason(row))
       }))
   }
   setting = if (identical(criteria$dependence_scope, "all")) {
@@ -501,7 +508,7 @@
   for (i in seq_len(nrow(m))) {
     row = m[i]
     if (identical(row$reason, "dependent_pair")) {
-      # Tie rule (D1b): with the ratio criterion, open because neither ratio comparison is supported; under the scope
+      # Tie rule (D1b): with the ratio criterion, open because neither direction qualifies. Under the scope
       # "all" or with tie_decision = "open", open whatever the interval shows. Also if the interval lies within the
       # smallest relevant difference of zero, the equivalence revision is open (a comparison without a ratio margin of
       # at least 2).
@@ -1115,8 +1122,7 @@
         # The two predict each other with R^2 of at least the cutoff, so their order is decided only by a twofold
         # margin (ratio criterion); under the scope "all" or with tie_decision = "open", the comparison stays open.
         if (!is.na(row$ratio_status %||% NA_character_)) {
-          sprintf(", open under the tie rule: R^2 = %s, and neither ratio comparison is supported",
-            .csdg_r(row$pair_r2))
+          sprintf(", open under the tie rule: R^2 = %s, and %s", .csdg_r(row$pair_r2), .csdg_ratio_open_reason(row))
         } else {
           sprintf(", open under the tie rule (R^2 = %s) whatever its interval shows", .csdg_r(row$pair_r2))
         }

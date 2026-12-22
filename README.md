@@ -154,24 +154,25 @@ that predict each other with R^2 of at least .16 (the interval rule of
 the article); no item predicts `fatigue` or `low_mood` that well, so
 every standard error here is doubled. A comparison of two such
 predictors without a ratio margin of at least 2, as in an order or top-k
-claim, is decided by the ratio criterion (the tie rule of the article):
-it is supported if the first predictor has more than twice the PFI of
-the second and contradicted if the second has more than twice the PFI of
-the first, each by the criterion of a relies-mainly claim, and open
-otherwise. Each comparison table of the check reports the holding factor
-of a decided comparison (column `holding_factor`), the largest factor of
-the standard error at which its status holds; the defaults are
-calibrated for comparisons of two such predictors up to about 1,000
-cases, so when such a comparison decides a claim with more rows, the
-check prints a one-line note with its holding factor. The same note
-appears at the end of the assessment. If the holding factor falls below
-the factor needed in a comparable simulation, treat the comparison as
-open. When no simulation is comparable, report that the comparison falls
-outside the calibrated range (Supplement C of the article). The analyst
-makes this decision when reporting the result. For a learner with an L1
-or elastic-net penalty, which can keep one of two correlated predictors
-and drop the other, `csdg_check()` applies the default for a sparse
-learner, `dependence_scope = "all"`, with a message: a comparison of two
+claim, is decided by the ratio criterion (the tie rule of the article).
+The rule compares each predictor’s PFI with twice the other’s. Exactly
+one contrast must pass, and the predictor it favors must have higher,
+positive mean PFI. Otherwise the order stays open. This matters when
+both means are negative, because both contrasts can then be positive.
+Each comparison table of the check reports the holding factor of a
+decided comparison (column `holding_factor`), the largest factor of the
+standard error at which its status holds; the defaults are calibrated
+for comparisons of two such predictors up to about 1,000 cases, so when
+such a comparison decides a claim with more rows, the check prints a
+one-line note with its holding factor. The same note appears at the end
+of the assessment. If the holding factor falls below the factor needed
+in a comparable simulation, treat the comparison as open. When no
+simulation is comparable, report that the comparison falls outside the
+calibrated range (Supplement C of the article). The analyst makes this
+decision when reporting the result. For a learner with an L1 or
+elastic-net penalty, which can keep one of two correlated predictors and
+drop the other, `csdg_check()` applies the default for a sparse learner,
+`dependence_scope = "all"`, with a message: a comparison of two
 predictors with R^2 of at least .16 is then open in every claim type.
 For a pipeline with a predictor selection estimated on the training
 data, the analyst sets `csdg_check(..., dependence_scope = "all")`.

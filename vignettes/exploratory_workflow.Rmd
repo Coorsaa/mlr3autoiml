@@ -184,8 +184,9 @@ items). Marginal PFI can
 shift importance between such dependent predictors, so without a comparison that accounts for the dependence, the
 claim faces an unresolved threat under G2. The comparison itself falls under the tie rule: the two wordings predict
 each other with R^2^ of at least .16, so the learner's choice between them can be arbitrary, and the folds do not
-show it. Their order is therefore decided only by a twofold margin (the ratio criterion): the PFI of one wording
-minus twice that of the other, judged with the standard error tripled. On average, `r txt(claim2$first)` has more
+show it. The ratio criterion compares each wording's PFI with twice the other's, with the standard error tripled.
+Exactly one contrast must pass, and the wording it favors must have higher, positive mean PFI.
+On average, `r txt(claim2$first)` has more
 than twice the PFI of `r txt(claim2$second)`, but the interval of this ratio comparison does not clear the smallest
 relevant difference, so the comparison is open; new data would settle it only if one wording had at least twice the
 PFI of the other. The claim is

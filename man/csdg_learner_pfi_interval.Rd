@@ -81,8 +81,9 @@ random forest, and the lasso) and was at the nominal rate within Monte Carlo err
 squares); the factor 3 and the cutoff .16 were set in designs with correlation .5 at n = 1,000.
 Within correlated pairs, the factor needed grew with n, so the tie rule of \code{\link[=csdg_check]{csdg_check()}} decides the comparisons of
 such pairs without a ratio margin of at least 2 (order, top-k, and a relies-mainly claim with a factor below 2) by
-the ratio criterion, a ratio comparison with factor 2 and the standard error tripled, and leaves the equivalence
-revision of such a comparison open.
+two mirrored contrasts with factor 2 and the standard error tripled.
+Exactly one contrast must pass, and its favored predictor must have higher, positive mean PFI.
+A revised claim of equivalence remains open.
 The default here, \code{se_factor = 1}, gives the corrected interval itself, reported descriptively.
 When error control matters, the claim needs new data.
 }

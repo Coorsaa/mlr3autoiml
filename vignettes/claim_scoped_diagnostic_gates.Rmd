@@ -135,9 +135,9 @@ stopifnot(identical(res_revised$assessment, "met"),
 The revised claim is `r txt(res_revised$label)`. The two items predict each other exactly (R^2^ = 1), so the
 comparison between them falls under the tie rule: a learner that chooses between exchangeable items may favor either
 of them, and folds that share most of their training data do not show how arbitrary the choice is. The tie rule
-therefore decides the comparison by the ratio criterion, as a comparison of a relies-mainly claim with the standard
-error tripled: the order is supported only if the PFI of item 1 exceeds twice that of item 2, as it does here (about
-2 versus 0). With a smaller lead, the comparison would be open, and new data would settle it only if one item had at
+therefore compares each item's PFI with twice the other's, with the standard error tripled. Exactly one contrast
+must pass, and the item it favors must have higher, positive mean PFI. Here only item 1 qualifies (about 2 versus 0).
+With a smaller lead, the comparison would be open, and new data would settle it only if one item had at
 least twice the PFI of the other. Model B's reversal is context, because the claim no longer covers model B, and the
 grouped PFI measures reliance on the pair; a claim about the pair is not affected by the choice.
 

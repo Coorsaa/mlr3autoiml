@@ -869,9 +869,9 @@ test_that("a comparison between dependent predictors is open, with the scope of 
         "of the two has at least twice the other's PFI. A claim about the pair (grouped PFI) or about a fitted model ",
         "does not need that margin."), fixed = TRUE)
       expect_match(row$criterion, paste("The comparison is decided by the ratio criterion if its two predictors",
-        "predict each other with R^2 of at least .16 (tie rule): supported if the PFI of the first exceeds twice that",
-        "of the second and contradicted if the PFI of the second exceeds twice that of the first, each as in a",
-        "relies-mainly comparison, with the standard error tripled, and open otherwise."), fixed = TRUE)
+        "predict each other with R^2 of at least .16 (tie rule). Compare each predictor's PFI with twice the other's",
+        "as in a relies-mainly comparison, with the standard error tripled. Exactly one contrast must pass, and the",
+        "predictor it favors must have positive mean PFI exceeding the other's."), fixed = TRUE)
       expect_match(res$hints, paste("the comparison of a and b is open under the tie rule: their order is decided",
         "only by a twofold margin (ratio criterion, standard error tripled), so new data settle it only if one has at",
         "least twice the other's PFI; a claim about the pair, with grouped PFI"), fixed = TRUE)
@@ -1137,7 +1137,7 @@ test_that("the tie rule leaves an order comparison with R^2 of at least .16 open
   expect_identical(m$se_factor, 3)
   expect_identical(m$status, "open")
   expect_identical(m$reason, "dependent_pair")
-  expect_match(chk$table[check == "content", criterion], "R^2 of at least .16 (tie rule):", fixed = TRUE)
+  expect_match(chk$table[check == "content", criterion], "R^2 of at least .16 (tie rule)", fixed = TRUE)
   expect_identical(csdg_assess(chk)$assessment, "unresolved")
   doubled = check_fixture(claim, imp, judgments = g0b_judged(), se_factor_dependent = 2)
   expect_identical(doubled$details$content$m1$margins$reason, "dependent_pair")
@@ -1662,6 +1662,51 @@ test_that("the tie rule decides a comparison by the ratio criterion, computed as
       fixed = TRUE)
   }
   expect_error(check_fixture(claim_order(imp, "a", "b"), imp, tie_decision = "exact"), "tie_decision|arg")
+})
+
+signed_ratio_fixture = function(a, b, spread = 0) {
+  centers = fixture_centers()
+  centers[, "a"] = a
+  centers[, "b"] = b
+  imp = make_importance_fixture(centers = list(m1 = centers), spread = list(m1 = fixture_spread(spread)))
+  imp$fits$task = factor_task()
+  imp
+}
+
+test_that("two passing contrasts with negative PFI leave both orders and top-set comparisons open", {
+  imp = signed_ratio_fixture(-0.10, -0.12)
+  claims = suppressWarnings(list(claim_order(imp, "a", "b"), claim_order(imp, "b", "a"),
+    claim_top_k(imp, predictors = "a"), claim_relies_mainly(imp, factor = 1.5, predictors = "a")))
+  for (claim in claims) {
+    chk = check_fixture(claim, imp, judgments = g0b_judged())
+    m = chk$details$content$m1$comparisons[versus %in% c("a", "b")]
+    expect_identical(c(m$ratio_status, m$mirror_status), c("supported", "supported"))
+    expect_identical(c(m$status, m$reason, m$tie_rule), c("open", "dependent_pair", "open"))
+    expect_true(is.na(m$holding_factor))
+    if (claim$kind == "order") {
+      expect_match(chk$table[check == "content", observation], "both ratio comparisons pass", fixed = TRUE)
+    }
+  }
+  for (factor in c(2, 3)) {
+    claim = suppressWarnings(claim_relies_mainly(imp, factor = factor, predictors = "a"))
+    m = check_fixture(claim, imp)$details$content$m1$comparisons[versus == "b"]
+    expect_identical(c(m$status, m$tie_rule), c("supported", ""))
+  }
+})
+
+test_that("a single passing contrast requires a positive leader, even against a negative PFI", {
+  for (a in c(-0.02, 0, 0.02)) {
+    imp = signed_ratio_fixture(a, -0.12)
+    forward = check_fixture(claim_order(imp, "a", "b"), imp)$details$content$m1$margins
+    reverse = suppressWarnings(check_fixture(claim_order(imp, "b", "a"), imp))$details$content$m1$margins
+    expect_identical(c(forward$ratio_status, reverse$mirror_status), c("supported", "supported"))
+    expect_identical(c(forward$status, reverse$status),
+      if (a > 0) c("supported", "contradicted") else c("open", "open"))
+  }
+  imp = signed_ratio_fixture(-0.02, -0.12, spread = 0.001)
+  m = csdg_check(claim_order(imp, "a", "b"), imp)$details$content$m1$margins
+  expect_identical(m$ratio_reason, "mc_precision")
+  expect_false(m$ratio_mc)
 })
 
 test_that("the ratio criterion applies the Monte Carlo rule of a relies-mainly comparison", {

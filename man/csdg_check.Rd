@@ -124,9 +124,9 @@ least .16 is decided by the ratio criterion, and the comparisons of relies-mainl
 least 2 between such predictors are decided by their own interval with the standard error tripled.}
 
 \item{tie_decision}{How the tie rule decides a comparison in its scope under the scopes \code{"no_ratio"} and \code{"order"}:
-\code{"ratio"} (default) by the ratio criterion, as the corresponding ratio comparison with factor 2 (supported if the
-first predictor's PFI exceeds twice the second's, contradicted if the second's exceeds twice the first's, open
-otherwise); \code{"open"} leaves every comparison in the scope open whatever its interval shows (the rule evaluated in
+\code{"ratio"} (default) requires exactly one twofold contrast to pass and its favored predictor to have
+positive mean PFI exceeding the other's mean PFI.
+\code{"open"} leaves every comparison in the scope open whatever its interval shows (the rule evaluated in
 the article's validation simulation of the defaults in Supplement C, kept to reproduce it).
 Under the scope \code{"all"}, every comparison in the scope is open.}
 
@@ -165,7 +165,7 @@ interval decides), \code{pair_r2}, the \eqn{R^2} of the two predictors on each o
 and the columns of the tie rule: \code{tie_rule} (\code{""} outside the rule, \code{"ratio"} for a comparison decided by the
 ratio criterion, \code{"open"} for one it leaves open), \code{ratio} (2), the ratio comparison of the predictor with the
 other predictor (\code{ratio_estimate}, \code{ratio_lower}, \code{ratio_upper}, \code{ratio_status}, \code{ratio_reason}), the mirrored
-one (\verb{mirror_*}), and \code{ratio_mc} (the Monte Carlo rule alone keeps one of them from being supported)), and the
+one (\verb{mirror_*}), and \code{ratio_mc} (only the Monte Carlo precision check prevents a decision)), and the
 other predictor with the largest mean PFI in \code{largest_other}; \code{details$minimum_importance} and
 \code{details$procedure} have \code{holding_factor} as well (for the minimum importance, against the minimum, and \code{NA} for
 a supported minimum importance, which needs no interval); \code{details$range_note} holds the note on the calibrated
@@ -363,14 +363,15 @@ A comparison between such predictors within the scope of the rule is therefore d
 the second, is computed exactly as a comparison of a relies-mainly claim with factor 2, with the interval of the
 interval rule (the standard error tripled for such a pair), the smallest relevant difference, the requirement of a
 difference beyond Monte Carlo error, and the Monte Carlo rule.
-The comparison is supported if the first predictor's PFI exceeds twice the second's by this criterion,
-contradicted if the second's exceeds twice the first's (the mirrored ratio comparison is supported), and open
-otherwise, as an unresolved threat (reason \code{"dependent_pair"}).
+To establish an order, exactly one of the two mirrored contrasts must pass,
+and the predictor it favors must have positive mean PFI and higher mean PFI than its competitor.
+The comparison is supported if that predictor is the first and contradicted if it is the second.
+Otherwise it remains open (reason \code{"dependent_pair"}).
+For example, if both predictors have negative mean PFI, both twofold contrasts can be positive.
 The comparison's own interval does not decide it: the threat bears on that interval, and evidence on which an
 unresolved threat bears cannot contradict a property, as in the article.
-Within a correlated pair, a supported comparison of a relies-mainly claim therefore entails the supported comparison
-of the top-k claim on the same predictors and importance: both rest on the same ratio comparison, as does a
-comparison of a relies-mainly claim with a factor below 2.
+For a leader with positive mean PFI, a supported twofold lead within a correlated pair also supports its
+top-k comparison on the same importance estimates.
 New data settle an open comparison only if one of the two predictors has at least twice the other's PFI; the
 observation names the pair, its \eqn{R^2}, and both ratio comparisons, and says that a claim about the pair
 (grouped PFI) or about a fitted model does not need that margin; \code{\link[=csdg_assess]{csdg_assess()}} lists the grouped PFI among the
