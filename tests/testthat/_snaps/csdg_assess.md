@@ -20,7 +20,8 @@
         d             0.0100        [-0.0098, 0.0298]              0/4
       Folds in top 2: folds in which the predictor has one of the 2 largest PFI
       values (print(x, k = )).
-      Intervals are reported descriptively. The minimum importance, the default
+      Intervals are reported descriptively; csdg_check() doubles their standard
+      errors before it decides a property. The minimum importance, the default
       criterion of csdg_check(), is given in squared error units, because PFI values
       are not parts of the improvement.
 
@@ -41,8 +42,9 @@
     Output
       <CSDG check> XGBoost relies mainly on a and b.
       Criteria (defaults, see ?csdg_check): minimum importance 1% of the improvement;
-      at least 4 of 4 folds; Monte Carlo rule; corrected 95% interval must clear the
-      smallest relevant difference.
+      at least 4 of 4 folds; differences beyond Monte Carlo error; corrected 95%
+      interval with doubled (tripled for dependent pairs) standard error must clear
+      the smallest relevant difference.
       gate  check               status        observation
       G0a   specification       supported     Generated from the analysis: quantity,
                                               model, procedure, data, meaning (model
@@ -57,9 +59,14 @@
                                               c, the largest other predictor (6.00
                                               and 4.00 times); margin (PFI minus 2 x
                                               PFI of c) 0.200 [0.200, 0.200] and
-                                              0.100 [0.0603, 0.140]; weakest of the 4
+                                              0.100 [0.0206, 0.179]; weakest of the 4
                                               comparisons with other predictors: b
-                                              minus 2 x c, 0.100 [0.0603, 0.140].
+                                              minus 2 x c, 0.100 [0.0206, 0.179].
+                                              Corrected 95% intervals, with the
+                                              standard errors doubled; weakest
+                                              comparison: standard error doubled to
+                                              0.025, Monte Carlo standard error
+                                              0.0065.
       G2    minimum importance  supported     a 0.300 and b 0.200 versus the minimum
                                               importance 0.0040 (1% of the
                                               improvement of 0.400, from 1.00 to
@@ -94,7 +101,7 @@
 ---
 
     Code
-      print(csdg_assess(csdg_check(claim, imp, judgments = g0b_judged())))
+      print(csdg_assess(check_fixture(claim, imp, judgments = g0b_judged())))
     Output
       <CSDG assessment> XGBoost relies mainly on a and b.
         Met (exploratory)

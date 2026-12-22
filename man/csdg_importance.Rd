@@ -79,7 +79,8 @@ largest values (at most the number of predictors minus 1).}
 (one row per fold), \code{"performance"} (held-out losses per fold), or \code{"improvement"} (per learner).}
 
 \item{interval}{For \code{as.data.table()} with \code{level = "summary"}: if \code{TRUE}, adds the corrected resampled 95\%
-interval of each mean PFI (\code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}}), reported descriptively.}
+interval of each mean PFI (\code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}}), reported descriptively; \code{\link[=csdg_check]{csdg_check()}} doubles its
+standard error before it decides a property.}
 
 \item{object}{A \code{CSDGImportance} object.}
 
@@ -130,6 +131,8 @@ permutation changes nothing and conditional PFI is exactly 0.
 Passing a \code{CSDGImportance} result as \code{x} extends it: marginal PFI is reused, and only added groups and
 conditioned predictors are computed, with the repetitions and seed of \code{x}; the result equals a fresh call with all
 settings.
+Results from \code{\link[=as_csdg_importance]{as_csdg_importance()}} lack the permutation seed.
+To compute grouped or conditional PFI after an import, start a fresh run with \code{csdg_importance(x$fits, ...)}.
 }
 \examples{
 set.seed(1)
@@ -143,5 +146,5 @@ imp
 as.data.table(imp, interval = TRUE)
 }
 \seealso{
-\code{\link[=csdg_fit]{csdg_fit()}}, \code{\link[=claim_relies_mainly]{claim_relies_mainly()}}, \code{\link[=csdg_check]{csdg_check()}}
+\code{\link[=as_csdg_importance]{as_csdg_importance()}} for existing xplainfi scores, \code{\link[=csdg_fit]{csdg_fit()}}, \code{\link[=claim_relies_mainly]{claim_relies_mainly()}}, \code{\link[=csdg_check]{csdg_check()}}
 }

@@ -51,8 +51,38 @@ test_that("numerical example: exact PFI, improvement, and the three assessments"
   res = csdg_assess(csdg_check(both, imp))
   expect_identical(res$assessment, "not_met")
   expect_identical(unique(res$decisive$gate), "G6a")
+  # In model B, item 2 has more than twice the PFI of item 1: the ratio criterion of the tie rule contradicts the order.
+  expect_identical(res$check$details$content$B$margins$status, "contradicted")
+  expect_identical(res$check$details$content$B$margins$tie_rule, "ratio")
+  expect_identical(res$check$details$content$B$margins$mirror_status, "supported")
   model_a = claim_order(imp, "item_1", "item_2", learners = "A", marginal_only = TRUE)
-  expect_identical(csdg_assess(csdg_check(model_a, imp, judgments = g0b_judged()))$assessment, "met")
+  # The two items are exchangeable (R^2 = 1), so their comparison falls under the tie rule, which decides it by the
+  # ratio criterion: in model A, item 1 has more than twice the PFI of item 2 (about 2 versus 0), with the standard
+  # error tripled, so the revised claim is met under the defaults.
+  chk_a = csdg_check(model_a, imp, judgments = g0b_judged())
+  m = chk_a$details$content$A$margins
+  expect_identical(m$status, "supported")
+  expect_identical(m$tie_rule, "ratio")
+  expect_identical(m$se_factor, 3)
+  expect_equal(m$pair_r2, 1)
+  expect_equal(m$ratio_estimate, m$estimate)
+  expect_identical(csdg_assess(chk_a)$assessment, "met")
+  # With the setting before the ratio criterion, the comparison is open.
+  old = csdg_check(model_a, imp, judgments = g0b_judged(), tie_decision = "open")
+  expect_identical(old$details$content$A$margins$reason, "dependent_pair")
+  expect_identical(csdg_assess(old)$assessment, "unresolved")
+  # The test on new data, with 20 permutations per fold as in the article, reuses the criteria and meets the claim
+  # again.
+  imp20 = csdg_importance(fits, repetitions = 20L, seed = 2L)
+  chk20 = csdg_check(model_a, imp20, judgments = g0b_judged())
+  expect_identical(csdg_assess(chk20)$assessment, "met")
+  set.seed(2)
+  z2 = stats::rnorm(2000L)
+  task2 = mlr3::as_task_regr(data.frame(item_1 = z2, item_2 = z2, y = z2), target = "y", id = "numerical_new")
+  conf = csdg_confirm(chk20, task2)
+  expect_identical(conf$assessment, "met")
+  expect_identical(conf$label, "met (tested on new data)")
+  expect_identical(conf$check$details$content$A$margins$tie_rule, "ratio")
 
   expect_warning(strata <- csdg_importance(imp, strata = list(item_1 = ex$z, item_2 = ex$z)),
     "median stratum size in the held-out folds is 1")

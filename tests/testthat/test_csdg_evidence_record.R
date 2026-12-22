@@ -1,12 +1,3 @@
-capture_deprecations = function(expr) {
-  messages = character()
-  value = withCallingHandlers(expr, mlr3autoiml_deprecated = function(w) {
-    messages <<- c(messages, conditionMessage(w))
-    invokeRestart("muffleWarning")
-  })
-  list(value = value, messages = messages)
-}
-
 property = function(gate_id = "G2", status = "supported", ...) {
   csdg_evidence_record(gate_id, TRUE, "required_property", status = status,
     rationale = "The recorded observation bears on the stated required property.", ...)
@@ -26,16 +17,16 @@ test_that("evidence records store role, status, and observation fields", {
     record,
     c(
       "gate_id", "applicable", "role", "availability", "result_direction", "criterion",
-      "criterion_source", "criterion_rationale", "materiality", "adjudication_basis",
-      "claim_consequence", "rationale", "varied_component", "held_constant", "same_estimand",
+      "criterion_source", "criterion_rationale", "adjudication_basis",
+      "rationale", "varied_component", "held_constant", "same_estimand",
       "same_estimand_rationale", "invariance_claimed", "required_property", "observation",
-      "relevance_to_proposition", "status", "legacy_role", "variation_status", "proposition_linkage"
+      "relevance_to_proposition", "status", "bears_on_contrary_evidence", "variation_status",
+      "proposition_linkage"
     )
   )
   expect_identical(record$status, "contradicted")
   expect_identical(record$result_direction, "challenges")
   expect_identical(record$availability, "complete")
-  expect_null(record$legacy_role)
   expect_identical(record$proposition_linkage, "documented_not_verified")
   expect_identical(mlr3autoiml:::.csdg_evidence_roles, c(
     "required_property", "established_counterevidence", "unresolved_threat", "context"
@@ -44,7 +35,8 @@ test_that("evidence records store role, status, and observation fields", {
   schema_path = system.file("schema", "csdg-evidence-record.schema.json", package = "mlr3autoiml")
   schema = jsonlite::read_json(schema_path, simplifyVector = FALSE)
   roles = unlist(schema$properties$role$enum, use.names = FALSE)
-  expect_true(all(mlr3autoiml:::.csdg_evidence_roles %in% roles))
+  expect_identical(roles, .csdg_evidence_roles)
+  expect_setequal(names(record), names(schema$properties))
   expect_identical(unlist(schema$properties$status$enum[1:3], use.names = FALSE), c("supported", "contradicted", "open"))
   expect_true("CD" %in% unlist(schema$properties$gate_id$enum, use.names = FALSE))
   expect_true(all(
@@ -78,11 +70,13 @@ test_that("status defaults and agreement with the observation fields", {
 test_that("a contradicted property is not offset by favorable evidence", {
   result = csdg_adjudicate_claim(list(property("G1", "contradicted"), property("G5")), claim_applicable = TRUE)
   expect_identical(result$assessment, "not_met")
-  # `decision` is a deprecated alias of the assessment; the decision itself is one of `decision_options`.
-  expect_identical(result$decision, result$assessment)
+  schema_path = system.file("schema", "csdg-claim-adjudication.schema.json", package = "mlr3autoiml")
+  schema = jsonlite::read_json(schema_path)
+  expect_setequal(names(result), names(schema$properties))
+  expect_setequal(names(result), unlist(schema$required))
+  expect_identical(unlist(schema$properties$assessment$enum), .csdg_claim_decisions)
   expect_identical(names(result)[[1L]], "assessment")
   expect_identical(result$contradicted_gate_ids, "G1")
-  expect_identical(result$blocking_gate_ids, "G1")
   expect_identical(result$decision_options, c("revise", "withhold"))
   expect_match(result$rationale, "never offset")
 })
@@ -108,33 +102,64 @@ test_that("established counterevidence contradicts the property it bears on", {
     "complete evidence")
 })
 
-test_that("unresolved threats leave the threatened property open unless it is contradicted", {
+test_that("evidence on which an unresolved threat bears cannot contradict the threatened property", {
   threat = csdg_evidence_record("G1", TRUE, "unresolved_threat",
     rationale = "The optimism was not quantified; a nested analysis would resolve it.",
     required_property = "Held-out performance is not inflated by predictor selection.",
     observation = "Predictors were selected on the same data outside the cross-validation.")
   expect_identical(threat$availability, "incomplete")
+  expect_true(threat$bears_on_contrary_evidence)
   result = csdg_adjudicate_claim(list(property("G1"), threat), claim_applicable = TRUE)
   expect_identical(result$assessment, "unresolved")
   expect_identical(result$open_gate_ids, "G1")
   expect_identical(result$threat_gate_ids, "G1")
   expect_identical(result$properties[gate_id == "G1", source], "threat")
-  contradicted = csdg_adjudicate_claim(list(property("G1", "contradicted"), threat), claim_applicable = TRUE)
-  expect_identical(contradicted$assessment, "not_met")
-  expect_identical(contradicted$properties[gate_id == "G1", status], "contradicted")
+  # By default, the threat bears on the evidence against the property: a contradicting entry leaves it open (the
+  # precedence of the article), whatever the order of the records.
+  for (records in list(list(property("G1", "contradicted"), threat), list(threat, property("G1", "contradicted")))) {
+    contradicted = csdg_adjudicate_claim(records, claim_applicable = TRUE)
+    expect_identical(contradicted$assessment, "unresolved")
+    expect_identical(contradicted$properties[gate_id == "G1", status], "open")
+    expect_identical(contradicted$properties[gate_id == "G1", source], "threat")
+  }
+  # A threat to the property alone (bears_on_contrary_evidence = FALSE): the contrary evidence still contradicts it.
+  property_only = csdg_evidence_record("G1", TRUE, "unresolved_threat",
+    rationale = "The optimism was not quantified; it cannot explain a poor held-out performance.",
+    required_property = "Held-out performance is not inflated by predictor selection.",
+    observation = "Predictors were selected on the same data outside the cross-validation.",
+    bears_on_contrary_evidence = FALSE)
+  expect_false(property_only$bears_on_contrary_evidence)
+  stands = csdg_adjudicate_claim(list(property("G1", "contradicted"), property_only), claim_applicable = TRUE)
+  expect_identical(stands$assessment, "not_met")
+  expect_identical(stands$properties[gate_id == "G1", status], "contradicted")
+  expect_identical(csdg_adjudicate_claim(list(property("G1"), property_only), claim_applicable = TRUE)$assessment,
+    "unresolved")
+  # Established counterevidence always contradicts its property.
+  counter = csdg_evidence_record("G1", TRUE, "established_counterevidence", rationale = "Leakage shown.",
+    required_property = "p", observation = "o", relevance_to_proposition = "r")
+  shown = csdg_adjudicate_claim(list(property("G1"), counter, threat), claim_applicable = TRUE)
+  expect_identical(shown$assessment, "not_met")
+  expect_identical(shown$properties[gate_id == "G1", status], "contradicted")
+  # The field belongs to threats only, survives revalidation, and is checked.
+  expect_null(property("G1")$bears_on_contrary_evidence)
+  expect_false(mlr3autoiml:::.csdg_revalidate_evidence_record(property_only)$bears_on_contrary_evidence)
+  expect_error(csdg_evidence_record("G1", TRUE, "required_property", status = "supported", rationale = "r",
+    bears_on_contrary_evidence = TRUE), "Only an unresolved threat")
+  expect_error(csdg_evidence_record("G1", TRUE, "unresolved_threat", rationale = "r", required_property = "p",
+    observation = "o", bears_on_contrary_evidence = NA), "bears_on_contrary_evidence")
 
   claim = csdg_claim(statement = "A model description.", claim_type = "global_explanation",
     quantity = "marginal PFI", model = "fitted_model")
   plan = csdg_gate_plan(claim, csdg_measurement(), csdg_explanation(method_ids = "pfi"))
   records = lapply(plan$gate_id[plan$required], property)
   expect_warning(
-    with_plan <- csdg_adjudicate_claim(c(records, list(threat)), claim_applicable = TRUE, plan = plan),
+    { with_plan = csdg_adjudicate_claim(c(records, list(threat)), claim_applicable = TRUE, plan = plan) },
     "not required"
   )
   expect_identical(with_plan$assessment, "met")
   expect_identical(with_plan$context_gate_ids, "G1")
   expect_warning(
-    without_plan <- csdg_adjudicate_claim(list(property("G2"), threat), claim_applicable = TRUE),
+    { without_plan = csdg_adjudicate_claim(list(property("G2"), threat), claim_applicable = TRUE) },
     "added as an open required property"
   )
   expect_identical(without_plan$assessment, "unresolved")
@@ -146,8 +171,8 @@ test_that("context never changes the assessment", {
   context = csdg_evidence_record("G7a", TRUE, "context", result_direction = "challenges",
     rationale = "Descriptive subgroup variation was observed.")
   expect_identical(csdg_adjudicate_claim(list(property(), context), claim_applicable = TRUE)$assessment, "met")
-  expect_error(suppressWarnings(csdg_evidence_record("G7a", TRUE, "context", claim_consequence = "unresolved",
-    rationale = "Context.")), "Context never changes the assessment")
+  expect_identical(csdg_adjudicate_claim(list(property(status = "open"), context))$assessment, "unresolved")
+  expect_identical(csdg_adjudicate_claim(list(property(status = "contradicted"), context))$assessment, "not_met")
   expect_identical(csdg_adjudicate_claim(list(context), claim_applicable = TRUE)$assessment, "unresolved")
 })
 
@@ -182,15 +207,15 @@ test_that("new CSDG objects expose no score or IEL fields", {
 test_that("claim scope is distinct from gate applicability and is explicit in results", {
   irrelevant = csdg_evidence_record("G2", FALSE, "context", rationale = "The gate does not apply to the claim.")
   in_scope = csdg_adjudicate_claim(list(irrelevant), claim_applicable = TRUE)
-  legacy = csdg_adjudicate_claim(list(irrelevant))
+  default = csdg_adjudicate_claim(list(irrelevant))
   outside = csdg_adjudicate_claim(list(irrelevant), claim_applicable = FALSE,
     applicability_rationale = "The claim is outside the evaluation.")
   expect_identical(in_scope$assessment, "unresolved")
   expect_true(in_scope$claim_applicable)
   expect_identical(in_scope$applicability_source, "explicit")
-  expect_identical(legacy$assessment, "unresolved")
-  expect_identical(legacy$applicability_source, "legacy_default")
-  expect_match(legacy$applicability_rationale, "backward-compatible")
+  expect_identical(default$assessment, "unresolved")
+  expect_identical(default$applicability_source, "default")
+  expect_match(default$applicability_rationale, "in scope by default")
   expect_identical(outside$assessment, "not_applicable")
   expect_length(outside$decision_options, 0L)
   expect_false(outside$claim_applicable)
@@ -209,7 +234,7 @@ test_that("empty, missing, and incomplete evidence cannot produce met", {
   unexpected = property()
   unexpected$unexpected_field = "No silently ignored metadata."
   expect_error(csdg_adjudicate_claim(list(unexpected)), "unsupported field")
-  for (field in c("role", "availability", "claim_consequence", "criterion")) {
+  for (field in c("role", "availability", "adjudication_basis", "criterion")) {
     damaged = property()
     damaged[[field]] = NULL
     expect_error(csdg_adjudicate_claim(list(damaged)), "missing required field")
@@ -224,59 +249,33 @@ test_that("empty, missing, and incomplete evidence cannot produce met", {
   expect_match(csdg_adjudicate_claim(list(property()))$rationale, "relative to the listed required properties")
 })
 
-test_that("legacy roles and consequences are mapped with deprecation warnings", {
-  mlr3autoiml:::.csdg_reset_deprecations()
-  captured = capture_deprecations(csdg_evidence_record("G5", TRUE, "necessary_requirement",
-    result_direction = "supports", claim_consequence = "retain_exact_claim", rationale = "Legacy supporting record."))
-  necessary = captured$value
-  expect_true(any(grepl("necessary_requirement", captured$messages)))
-  expect_true(any(grepl("retain_exact_claim", captured$messages)))
-  expect_identical(necessary$role, "required_property")
-  expect_identical(necessary$legacy_role, "necessary_requirement")
-  expect_identical(necessary$status, "supported")
-  suppressWarnings({
-    defeater = csdg_evidence_record("G2", TRUE, "potential_defeater", result_direction = "challenges",
-      materiality = "materialized", adjudication_basis = "substantive_adjudication",
-      claim_consequence = "exact_claim_not_retained", rationale = "A verified column swap.")
-    pending = csdg_evidence_record("G2", TRUE, "potential_defeater", result_direction = "descriptive",
-      claim_consequence = "unresolved", rationale = "A plausible but unquantified problem.")
-    objection = csdg_evidence_record("G2", TRUE, "potential_defeater", result_direction = "descriptive",
-      rationale = "A possible objection.")
-    challenge = csdg_evidence_record("G1", TRUE, "necessary_requirement", result_direction = "challenges",
-      claim_consequence = "exact_claim_not_retained", rationale = "Legacy challenging record.")
-    revision = csdg_evidence_record("G3a", TRUE, "necessary_requirement", result_direction = "mixed",
-      claim_consequence = "revise_claim", rationale = "Legacy revision.")
-  })
-  expect_identical(defeater$role, "established_counterevidence")
-  expect_identical(pending$role, "unresolved_threat")
-  expect_identical(objection$role, "context")
-  expect_identical(challenge$status, "contradicted")
-  expect_identical(revision$status, "contradicted")
-  expect_identical(csdg_adjudicate_claim(list(necessary, defeater))$assessment, "not_met")
-  expect_identical(suppressWarnings(csdg_adjudicate_claim(list(necessary, pending)))$assessment, "unresolved")
-  expect_identical(csdg_adjudicate_claim(list(necessary, objection))$assessment, "met")
-  expect_identical(csdg_adjudicate_claim(list(revision))$assessment, "not_met")
-  expect_error(suppressWarnings(csdg_evidence_record("G2", TRUE, "potential_defeater", result_direction = "challenges",
-    materiality = "materialized", rationale = "No basis.")), "adjudication_basis")
-  expect_error(suppressWarnings(csdg_evidence_record("G2", TRUE, "necessary_requirement",
-    result_direction = "challenges", claim_consequence = "unresolved", rationale = "Contradictory.")),
-    "cannot record an unresolved")
-  expect_error(suppressWarnings(csdg_evidence_record("G7a", TRUE, "descriptive_context",
-    claim_consequence = "retain_exact_claim", rationale = "Context.")), "Context never changes")
-  expect_error(suppressWarnings(property(status = "supported", claim_consequence = "unresolved")), "disagrees")
+test_that("a change in the quantity can contradict only a claim that requires invariance", {
+  variation = function(invariant, status = "contradicted") {
+    property("G2", status, varied_component = "reference distribution", held_constant = "fitted model",
+      same_estimand = FALSE, same_estimand_rationale = "The reference distribution defines the contrast.",
+      invariance_claimed = invariant, required_property = "The ordering holds under both distributions.",
+      observation = "The ordering reverses under the second distribution.",
+      relevance_to_proposition = "The claim covers both reference distributions.")
+  }
+  expect_error(variation(FALSE), "explicit claimed invariance")
+  expect_error(variation(NA), "explicit claimed invariance")
+  result = variation(TRUE)
+  expect_identical(result$variation_status, "documented_not_verified")
+  expect_identical(csdg_adjudicate_claim(list(result))$assessment, "not_met")
+  expect_identical(csdg_adjudicate_claim(list(variation(FALSE, "open")))$assessment, "unresolved")
+  expect_error(property(varied_component = "learner"), "Variation requires")
+  expect_error(property(required_property = "A specified ordering."), "full required_property")
 })
 
-test_that("a consequence on a legacy context record no longer changes the assessment (0.1.5 behavior fixed)", {
-  mlr3autoiml:::.csdg_reset_deprecations()
-  captured = capture_deprecations(csdg_evidence_record("G5", TRUE, "graded_support", result_direction = "supports",
-    claim_consequence = "unresolved", rationale = "Legacy qualification."))
-  pending = captured$value
-  expect_true(any(grepl("ignored for context", captured$messages)))
-  expect_identical(pending$role, "context")
-  expect_identical(csdg_adjudicate_claim(list(property(), pending))$assessment, "met")
-  support = suppressWarnings(csdg_evidence_record("G5", TRUE, "graded_support", result_direction = "supports",
-    claim_consequence = "retain_exact_claim", rationale = "Legacy favorable context."))
-  expect_identical(csdg_adjudicate_claim(list(support))$assessment, "unresolved")
+test_that("a criterion requires its source and rationale", {
+  rule = list(value = 0.8, direction = "minimum")
+  expect_error(property(criterion = rule), "criterion_source")
+  expect_error(property(criterion = rule, criterion_source = "Protocol"), "criterion_rationale")
+  expect_error(property(adjudication_basis = "prespecified_claim_specific_criterion"), "complete `criterion`")
+  record = property(criterion = rule, criterion_source = "Protocol",
+    criterion_rationale = "The claim requires the ordering in at least four of five folds.",
+    adjudication_basis = "prespecified_claim_specific_criterion")
+  expect_identical(.csdg_revalidate_evidence_record(record), record)
 })
 
 test_that("counterevidence on a gate that the plan does not require warns and still contradicts it", {
@@ -291,7 +290,7 @@ test_that("counterevidence on a gate that the plan does not require warns and st
     observation = "The surrogate was fitted to the wrong model.",
     relevance_to_proposition = "Illustration of a misattached record.")
   expect_warning(
-    result <- csdg_adjudicate_claim(list(counterevidence), claim_applicable = TRUE, plan = plan),
+    { result = csdg_adjudicate_claim(list(counterevidence), claim_applicable = TRUE, plan = plan) },
     "does not require"
   )
   expect_identical(result$assessment, "not_met")

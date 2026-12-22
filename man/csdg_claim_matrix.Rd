@@ -39,7 +39,7 @@ identifying the stronger parent claim.}
 
 \item{revision_relation}{A scalar character string or one string per claim,
 describing the relation of the scope to the parent claim (\code{"original"}, \code{"same"}, \code{"narrower"}, \code{"broader"}, or
-\code{"incomparable"}; the legacy value \code{"alternative_or_incomparable"} is accepted with a deprecation warning).}
+\code{"incomparable"}).}
 
 \item{derivation_scope}{A scalar character string, or one string per claim, stating how the judgments were derived.}
 

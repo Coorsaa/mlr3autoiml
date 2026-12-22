@@ -17,7 +17,6 @@ test_that("directional transport thresholds are not conflated", {
     criterion_rationale = "Maximum prediction error required for the declared comparison."
   )
   expect_equal(high$status, "supported")
-  expect_equal(high$legacy_status, "met")
   expect_equal(low$status, "contradicted")
 })
 

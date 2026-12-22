@@ -30,8 +30,8 @@
   evidence = override$evidence %||%
     override[setdiff(names(override), c(
       "status", "summary", "limitations", "thresholds", "diagnostics", "availability",
-      "result_direction", "criterion", "criterion_source", "criterion_rationale", "materiality",
-      "adjudication_basis", "claim_consequence", "rationale", "error"
+      "result_direction", "criterion", "criterion_source", "criterion_rationale",
+      "adjudication_basis", "rationale", "error"
     ))]
   new_gate_result(
     gate_id = gate_id,
@@ -43,9 +43,7 @@
     criterion = override$criterion %||% NULL,
     criterion_source = override$criterion_source %||% NULL,
     criterion_rationale = override$criterion_rationale %||% NULL,
-    materiality = override$materiality %||% "not_applicable",
     adjudication_basis = override$adjudication_basis %||% NULL,
-    claim_consequence = override$claim_consequence %||% "none",
     rationale = override$rationale %||% NULL,
     limitations = c(
       override$limitations %||% character(),
@@ -87,12 +85,12 @@
 .evaluate_g0a = function(claim) {
   fields = c(
     statement = !identical(claim$statement, "Claim statement not yet supplied."),
-    quantity = !is.null(claim$target),
-    model = !is.null(claim$model_scope) && !identical(claim$model_scope, "unspecified"),
-    procedure = !is.null(claim$explanation_design),
-    data = !is.null(claim$analytic_distribution),
-    meaning = !is.null(claim$meaning %||% claim$semantics),
-    use = !is.null(claim$scientific_use),
+    quantity = !is.null(claim$scope$quantity),
+    model = !is.null(claim$scope$model) && !identical(claim$scope$model, "unspecified"),
+    procedure = !is.null(claim$scope$procedure),
+    data = !is.null(claim$scope$data),
+    meaning = !is.null(claim$scope$meaning),
+    use = !is.null(claim$scope$use),
     population = !is.null(claim$population),
     setting_scope = !is.null(claim$setting_scope),
     use_claim = is.logical(claim$use_claim) && length(claim$use_claim) == 1L && !is.na(claim$use_claim),
@@ -926,7 +924,6 @@
         rashomon_reference_learner = config$generalization$rashomon_reference_learner,
         minimum_median_jaccard = config$stability$min_top_k_overlap
       ),
-      # The diagnostic field names are kept for compatibility with earlier versions.
       diagnostics = list(
         focal_present = learner_present,
         focal_accepted = learner_accepted,
@@ -1079,9 +1076,6 @@
       ))
     }
     supplied_status = audience_evidence$status %||% "open"
-    if (.is_scalar_string(supplied_status)) {
-      supplied_status = .csdg_map_legacy(supplied_status, .csdg_legacy_statuses, "Gate status")
-    }
     if (!.is_scalar_string(supplied_status) || !supplied_status %in% .csdg_property_statuses) {
       supplied_status = "open"
     }

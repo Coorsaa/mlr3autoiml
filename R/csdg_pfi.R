@@ -226,6 +226,21 @@ csdg_fold_pfi = function(
     }
   }
   per_iteration = data.table::rbindlist(records[seq_len(counter)], fill = TRUE)
+  .csdg_summarize_fold_pfi(per_iteration, list(
+    type = "marginal permutation",
+    within_strata = !is.null(strata),
+    cluster_aware = length(cluster_level_groups) > 0L,
+    cluster_level_groups = cluster_level_groups,
+    repetitions = as.integer(repetitions),
+    requested_prediction_batch_size = as.integer(batch_size),
+    effective_prediction_batch_sizes = sort(unique(effective_batch_sizes)),
+    batch_row_target = .pfi_max_batch_rows,
+    observed_stacked_batch_rows = sort(unique(effective_batch_rows)),
+    loss = loss
+  ))
+}
+
+.csdg_summarize_fold_pfi = function(per_iteration, perturbation) {
   fold_level = per_iteration[, .(
     importance = mean(importance, na.rm = TRUE),
     monte_carlo_sd = if (.N > 1L) stats::sd(importance, na.rm = TRUE) else NA_real_,
@@ -263,18 +278,7 @@ csdg_fold_pfi = function(
     raw = per_iteration,
     per_iteration = fold_level,
     summary = summary,
-    perturbation = list(
-      type = "marginal permutation",
-      within_strata = !is.null(strata),
-      cluster_aware = length(cluster_level_groups) > 0L,
-      cluster_level_groups = cluster_level_groups,
-      repetitions = as.integer(repetitions),
-      requested_prediction_batch_size = as.integer(batch_size),
-      effective_prediction_batch_sizes = sort(unique(effective_batch_sizes)),
-      batch_row_target = .pfi_max_batch_rows,
-      observed_stacked_batch_rows = sort(unique(effective_batch_rows)),
-      loss = loss
-    ),
+    perturbation = perturbation,
     limitations = c(
       "Permutation importance is prediction- and perturbation-distribution specific.",
       "Correlated or substitutable variables can redistribute importance.",

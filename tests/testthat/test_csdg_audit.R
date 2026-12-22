@@ -23,7 +23,7 @@ test_that("audit continues after nonrequired gates and exports cleanly", {
   expect_equal(nrow(card), 12L)
   expect_true(all(c(
     "applicable", "evidence_role", "availability", "result_direction", "criterion",
-    "criterion_source", "criterion_rationale", "materiality", "adjudication_basis", "claim_consequence",
+    "criterion_source", "criterion_rationale", "adjudication_basis",
     "rationale"
   ) %in% names(card)))
   expect_setequal(unique(card$evidence_role), c("required_property", "context"))
@@ -40,9 +40,6 @@ test_that("audit continues after nonrequired gates and exports cleanly", {
   expect_true(claim_report$assessment %in% c("met", "not_met", "unresolved"))
   expect_true(all(strsplit(claim_report$decision_options, " or ", fixed = TRUE)[[1L]] %in%
     c("retain", "revise", "withhold")))
-  # Deprecated aliases of versions up to 0.1.5.
-  expect_identical(claim_report$decision, claim_report$assessment)
-  expect_identical(claim_report$decision_basis, claim_report$assessment_basis)
 
   parent = tempfile("csdg-export-")
   dir.create(parent)
@@ -166,26 +163,6 @@ test_that("report-card schema ties statuses to required properties", {
   expect_false(rules[[context_rule]]$then$properties$required$const)
   supported_rule = which(vapply(rules, function(rule) identical(condition(rule, "status"), "supported"), logical(1L)))
   expect_identical(rules[[supported_rule]]$then$properties$availability$const, "complete")
-})
-
-test_that("legacy gate statuses are quarantined from CSDG gate results", {
-  legacy = GateResult$new(
-    gate_id = "G1",
-    gate_name = "Legacy predictive gate",
-    pdr = "P",
-    status = "pass",
-    summary = "A compatibility-only heuristic status."
-  )
-
-  converted = .override_gate("G1", legacy)
-
-  expect_s3_class(converted, "CSDGGateResult")
-  expect_identical(converted$status, "open")
-  expect_error(
-    new_gate_result("G1", status = "pass", summary = "Invalid CSDG status"),
-    "status"
-  )
-  expect_warning(print(legacy), "compatibility-only")
 })
 
 test_that("external CSDG evidence preserves criterion provenance as separate fields", {
@@ -330,14 +307,14 @@ test_that("explicit gate execution does not change claim-derived applicability",
     id = "prediction_only",
     statement = "The cross-fitted pipeline predicts the binary outcome in the analytic sample.",
     claim_type = "predictive_performance",
-    target = "binary outcome",
+    quantity = "binary outcome",
     unit = "row",
     population = "synthetic population",
-    analytic_distribution = "synthetic analytic sample",
-    model_scope = "learner",
+    data = "synthetic analytic sample",
+    model = "learner",
     setting_scope = "analytic_sample",
-    scientific_use = "Characterize held-out prediction only",
-    explanation_design = "No explanation claim"
+    use = "Characterize held-out prediction only",
+    procedure = "No explanation claim"
   )
   result = csdg_audit(
     fx$task,
@@ -371,14 +348,14 @@ test_that("model generalization cannot pass when the focal learner is outside to
     id = "focal_tolerance",
     statement = "The selected model is robust across near-equivalent model classes.",
     claim_type = "model_generalization",
-    target = "binary outcome",
+    quantity = "binary outcome",
     unit = "row",
     population = "synthetic population",
-    analytic_distribution = "balanced deterministic fixture",
-    model_scope = "several_models",
+    data = "balanced deterministic fixture",
+    model = "several_models",
     setting_scope = "analytic_sample",
-    scientific_use = "Model-multiplicity evaluation",
-    explanation_design = "Held-out PFI across accepted learners"
+    use = "Model-multiplicity evaluation",
+    procedure = "Held-out PFI across accepted learners"
   )
   measurement = csdg_measurement(
     outcome = "y",
@@ -462,10 +439,10 @@ test_that("default export removes case-level and split-membership evidence", {
     id = "local_privacy",
     statement = "Prespecified held-out cases have locally faithful explanations.",
     claim_type = c("predictive_performance", "local_explanation"),
-    target = "binary outcome",
+    quantity = "binary outcome",
     unit = "row",
     population = "synthetic population",
-    analytic_distribution = "synthetic analytic sample"
+    data = "synthetic analytic sample"
   )
   cards$explanation = csdg_explanation(
     method_ids = "local_surrogate",

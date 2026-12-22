@@ -61,8 +61,11 @@ csdg_effect = function(fits, features = NULL, probs = c(0.1, 0.9), intervals = 2
   parts = lapply(features, function(feature) .csdg_direction_effects(fits, feature, probs, intervals))
   changes = rbindlist(lapply(parts, `[[`, "changes"))
   curves = rbindlist(lapply(parts, `[[`, "curves"))
+  shape = .csdg_resampling_shape(fits)
+  folds_per_repetition__ = if (shape$repetitions > 1L) shape$folds
   summary = changes[, {
-    ci = csdg_learner_pfi_interval(change[order(iteration)], n_train = fits$n_train, n_test = fits$n_test)
+    ci = csdg_learner_pfi_interval(change[order(iteration)], n_train = fits$n_train, n_test = fits$n_test,
+      folds = folds_per_repetition__)
     list(mean_change = mean(change), lower = ci$lower, upper = ci$upper, folds_positive = sum(change > 0), K = .N,
       max_decrease = max(max_decrease), max_increase = max(max_increase))
   }, by = .(learner, feature)]

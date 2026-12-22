@@ -27,17 +27,17 @@ A \code{CSDGClaimAdjudication} list with the \code{assessment} (\code{"met"}, \c
 and \code{"withhold"}; the researcher takes the decision), the
 table \code{properties} (gate, status, source, rationale), the gate identifiers of contradicted and open properties,
 of counterevidence, threats, and context, \code{claim_applicable}, \code{applicability_source},
-\code{applicability_rationale}, \code{proposition_linkage}, and \code{rationale}. \code{blocking_gate_ids} and
-\code{unresolved_gate_ids} are kept as aliases of the contradicted and open gate identifiers.
-\code{decision} is a deprecated alias of \code{assessment} (versions up to 0.1.5 stored the assessment under this name);
-it will be removed in a later release. Use \code{assessment} for met, not met, or unresolved, and \code{decision_options}
-for retain, revise, or withhold.
+\code{applicability_rationale}, \code{proposition_linkage}, and \code{rationale}.
 }
 \description{
 Applies the fixed decision rule of the article (Step 5) to the entries of one claim record:
 a claim is \code{"not_met"} if at least one required property is contradicted, including by established
 counterevidence; otherwise it is \code{"unresolved"} if at least one required property is open, including through an
 unresolved threat, or if no required property was supplied; otherwise it is \code{"met"}.
+Evidence on which an unresolved threat bears cannot contradict a property: a threat with
+\code{bears_on_contrary_evidence = TRUE} (the default) leaves its property open even if a required-property entry
+contradicts it, and one with \code{bears_on_contrary_evidence = FALSE} leaves it open unless such an entry contradicts
+it; established counterevidence always contradicts its property.
 Favorable results never offset a contradicted property, and context never changes the assessment.
 A met claim is retained; a claim that is not met or unresolved is revised or withheld (\code{decision_options}).
 
@@ -50,8 +50,8 @@ Without a plan, a threat to a property that has no required-property entry adds 
 
 \code{"met"} holds relative to the listed required properties; it is not a certificate that every relevant property
 was identified. The label \code{"not_applicable"} is reserved for a claim that the researcher explicitly places outside
-the evaluation, with a rationale (\code{claim_applicable = FALSE}). For compatibility, an omitted \code{claim_applicable}
-means \code{TRUE} and is recorded as \code{"legacy_default"}.
+the evaluation, with a rationale (\code{claim_applicable = FALSE}). An omitted \code{claim_applicable}
+means \code{TRUE} and is recorded as \code{"default"}.
 }
 \examples{
 supported = csdg_evidence_record(

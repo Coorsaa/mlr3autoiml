@@ -2,11 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/mlr3autoiml/csdg-claim-adjudication.schema.json",
   "title": "CSDG claim adjudication",
-  "description": "Output of the decision rule (mlr3autoiml 0.1.6): the assessment is not met if a required property is contradicted (including by established counterevidence); otherwise unresolved if one is open or none was supplied; otherwise met. Met holds relative to the listed required properties. decision_options lists the decisions that the assessment permits (retain; or revise and withhold). The field decision is a deprecated alias of assessment.",
+  "description": "A contradiction makes the assessment not met. An open property or an empty set of properties leaves it unresolved unless another property is contradicted. The assessment is met when all listed properties are supported. Decision options describe the actions available after assessment.",
   "type": "object",
   "required": [
     "assessment",
-    "decision",
     "decision_options",
     "claim_applicable",
     "applicability_source",
@@ -18,21 +17,10 @@
     "counterevidence_gate_ids",
     "threat_gate_ids",
     "context_gate_ids",
-    "blocking_gate_ids",
-    "unresolved_gate_ids",
     "rationale"
   ],
   "properties": {
     "assessment": {
-      "enum": [
-        "met",
-        "not_met",
-        "unresolved",
-        "not_applicable"
-      ]
-    },
-    "decision": {
-      "description": "Deprecated alias of assessment (versions up to 0.1.5); equal to assessment.",
       "enum": [
         "met",
         "not_met",
@@ -57,7 +45,7 @@
     "applicability_source": {
       "enum": [
         "explicit",
-        "legacy_default"
+        "default"
       ]
     },
     "applicability_rationale": {
@@ -136,12 +124,6 @@
     "context_gate_ids": {
       "$ref": "#/$defs/gate_ids"
     },
-    "blocking_gate_ids": {
-      "$ref": "#/$defs/gate_ids"
-    },
-    "unresolved_gate_ids": {
-      "$ref": "#/$defs/gate_ids"
-    },
     "rationale": {
       "type": "string",
       "minLength": 1
@@ -184,9 +166,6 @@
           "assessment": {
             "const": "not_applicable"
           },
-          "decision": {
-            "const": "not_applicable"
-          },
           "applicability_source": {
             "const": "explicit"
           },
@@ -196,10 +175,16 @@
           "properties": {
             "maxItems": 0
           },
-          "blocking_gate_ids": {
+          "contradicted_gate_ids": {
             "maxItems": 0
           },
-          "unresolved_gate_ids": {
+          "open_gate_ids": {
+            "maxItems": 0
+          },
+          "counterevidence_gate_ids": {
+            "maxItems": 0
+          },
+          "threat_gate_ids": {
             "maxItems": 0
           }
         }
@@ -207,13 +192,6 @@
       "else": {
         "properties": {
           "assessment": {
-            "enum": [
-              "met",
-              "not_met",
-              "unresolved"
-            ]
-          },
-          "decision": {
             "enum": [
               "met",
               "not_met",
@@ -233,15 +211,6 @@
       },
       "then": {
         "properties": {
-          "decision": {
-            "const": "met"
-          },
-          "blocking_gate_ids": {
-            "maxItems": 0
-          },
-          "unresolved_gate_ids": {
-            "maxItems": 0
-          },
           "contradicted_gate_ids": {
             "maxItems": 0
           },
@@ -252,7 +221,14 @@
             "maxItems": 0
           },
           "properties": {
-            "minItems": 1
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "status": {
+                  "const": "supported"
+                }
+              }
+            }
           },
           "decision_options": {
             "const": [
@@ -272,12 +248,6 @@
       },
       "then": {
         "properties": {
-          "decision": {
-            "const": "not_met"
-          },
-          "blocking_gate_ids": {
-            "minItems": 1
-          },
           "contradicted_gate_ids": {
             "minItems": 1
           },
@@ -286,14 +256,20 @@
               "revise",
               "withhold"
             ]
+          },
+          "properties": {
+            "contains": {
+              "properties": {
+                "status": {
+                  "const": "contradicted"
+                }
+              }
+            }
           }
         }
       },
       "else": {
         "properties": {
-          "blocking_gate_ids": {
-            "maxItems": 0
-          },
           "contradicted_gate_ids": {
             "maxItems": 0
           },
@@ -313,14 +289,37 @@
       },
       "then": {
         "properties": {
-          "decision": {
-            "const": "unresolved"
-          },
           "decision_options": {
             "const": [
               "revise",
               "withhold"
             ]
+          },
+          "properties": {
+            "anyOf": [
+              {
+                "maxItems": 0
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "status": {
+                      "const": "open"
+                    }
+                  }
+                }
+              }
+            ],
+            "items": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "open",
+                    "supported"
+                  ]
+                }
+              }
+            }
           }
         }
       }

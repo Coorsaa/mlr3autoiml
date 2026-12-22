@@ -27,6 +27,29 @@ The data alone cannot show this, so \code{\link[=csdg_check]{csdg_check()}} leav
 unresolved.
 The judgment rests on the codebook, the data collection, and checks of the data, such as the coding of the outcome,
 missing values, and out-of-range values; a claim that names constructs also needs validity evidence for them.
+For a claim that names constructs (\code{refers_to = "constructs"}), the criterion of G0b states the article's defaults
+for a construct: structure (documented indicators and a one-factor model, WLSMV for ordinal items, with CFI of at
+least .95, SRMR and RMSEA with the upper limit of its 90\% interval of at most .08, and no residual correlation above
+.10; if it fails, a model with residual covariances that the item content documents (e.g., between reverse-keyed
+items) is the baseline, and if none fits, G0b is contradicted); reliability of at least .70 for the form in which
+the items enter (omega for a scale score, coefficient H for items entered separately and permuted jointly; a single
+item leaves G0b open); and measurement invariance with respect to the outcome (the items relate to it only through
+the construct) and across groups that differ in measurement or administration, judged by effect sizes with 95\%
+intervals: an intercept or loading effect beyond 0.20 standard deviations of the item's latent response with its
+whole interval, Holm-adjusted across the invariance effects, contradicts G0b, and every interval within 0.20
+supports invariance.
+Invariance with respect to the outcome is decided, for an outcome that forms groups, by the intercept and loading
+shifts of a multiple-group model; for a continuous outcome, the record states the criterion, such as the direct
+effects of the outcome on the items in a multiple-indicators, multiple-causes (MIMIC) model and, for loadings, its
+interaction with the factor (moderated nonlinear factor analysis; Bauer, 2017), per stated change of the outcome,
+against the same margin.
+Invariance across groups: scalar (thresholds and intercepts) if the learner uses item levels (as with item responses
+as inputs) or if levels are compared; metric otherwise.
+A ranking of constructs also holds with factor-score predictors, which removes the learner's separate use of the
+items but not the scores' reliabilities or any noninvariance they inherit, so this criterion supports G0b only
+together with invariance with respect to the outcome.
+A contradicted G0b of such a claim is the coverage rule for constructs, a conservative rule: the claim is not met
+without being shown false, and the observation of the judgment and the assessment say so.
 Other judgments record, for example, a coding error found in the data.
 Pass the result to \code{\link[=csdg_check]{csdg_check()}} (\code{judgments}); \code{\link[=csdg_confirm]{csdg_confirm()}} carries the judgments of the check over to new
 data unless its \code{judgments} replace them.
@@ -38,4 +61,8 @@ contradicted but never offsets a computed contradiction.
 \examples{
 csdg_judge("G0b", supported(), note = "Items as in the codebook; no out-of-range values.")
 csdg_judge("G0b", supported(), note = "Reliability .86 and scalar invariance across the two waves.")
+}
+\references{
+Bauer, D. J. (2017). A more general model for testing measurement invariance and differential item functioning.
+Psychological Methods, 22(3), 507-526.
 }

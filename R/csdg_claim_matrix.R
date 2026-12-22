@@ -46,7 +46,7 @@
 #'   identifying the stronger parent claim.
 #' @param revision_relation A scalar character string or one string per claim,
 #'   describing the relation of the scope to the parent claim (`"original"`, `"same"`, `"narrower"`, `"broader"`, or
-#'   `"incomparable"`; the legacy value `"alternative_or_incomparable"` is accepted with a deprecation warning).
+#'   `"incomparable"`).
 #' @param derivation_scope A scalar character string, or one string per claim, stating how the judgments were derived.
 #' @param decision Optional decision after the assessment: `"retain"`, `"revise"`, or `"withhold"`, as a scalar or
 #'   one value per claim (default `NA`, not recorded). A met claim is retained; a claim that is not met or
@@ -144,7 +144,6 @@ csdg_claim_matrix = function(
     min.chars = 1L,
     .var.name = "revision_relation"
   )
-  revision_relation = .csdg_map_legacy(revision_relation, .csdg_legacy_relations, "Revision relation")
   assert_subset(
     revision_relation,
     c("original", .csdg_scope_relations),

@@ -1,31 +1,3 @@
-# FILE: R/shapley.R
-
-#' @title Shapley Value Computations
-#'
-#' @description
-#' Internal Shapley/SHAP-style attribution computations via an intervention-style
-#' construction inspired by the 'iml' package's Shapley class.
-#'
-#' The implementation supports two modes:
-#' \itemize{
-#'   \item `"marginal"` (interventional): breaks feature dependence by design and
-#'         answers a model-based "what-if" question (holding other features to
-#'         background draws). This matches the classic SHAP formulation.
-#'   \item `"conditional"`: aims to respect empirical dependence by sampling
-#'         background rows conditional on the already-fixed feature coalition.
-#'         This approximates an on-manifold / associational question using a
-#'         lightweight kNN conditional sampler.
-#' }
-#'
-#' @name shapley
-#' @keywords internal
-NULL
-
-# Predict a numeric matrix:
-# - classif: probabilities per class (columns = class labels)
-# - regr: single column 'response'
-#
-# @keywords internal
 .autoiml_predict_matrix = function(task, model, newdata) {
   pred = model$predict_newdata(newdata)
 
@@ -80,29 +52,6 @@ NULL
   distance
 }
 
-#' Internal Shapley computation
-#'
-#' * `mode = "marginal"` matches iml's interventional design.
-#' * `mode = "conditional"` uses a lightweight kNN conditional sampler on the provided background data.
-#'
-#' This follows a Monte Carlo Shapley scheme:
-#' - sample random permutations of features
-#' - for each feature position, estimate the marginal contribution via paired predictions
-#'
-#' @param task mlr3 task
-#' @param model trained mlr3 learner
-#' @param x_interest 1-row data.table/data.frame with task$feature_names
-#' @param background data.table/data.frame with task$feature_names
-#' @param sample_size integer Monte Carlo sample size
-#' @param seed optional integer seed
-#' @param class_labels optional character vector; subset classes for multiclass
-#' @param mode "marginal" or "conditional"
-#' @param conditional_k integer; k for kNN conditional sampling (only for mode="conditional")
-#' @param conditional_weighted logical; if TRUE, sample among kNN with weights 1/(dist+eps)
-#'
-#' @return data.table with columns: class_label, feature, phi, phi_var, feature_value, sample_size
-#'
-#' @keywords internal
 .autoiml_shapley_iml = function(task, model, x_interest, background,
   sample_size = 100L,
   seed = NULL,

@@ -17,9 +17,8 @@ test_that("predefined cases preserve the decision rule", {
     relevance_to_proposition = "The swap changes which item the reported value refers to.")
   objection = csdg_evidence_record("G2", TRUE, "context", result_direction = "descriptive",
     rationale = "A possible objection has been documented but not established.")
-  # A legacy 0.1.5 record: a graded_support record with an "unresolved" consequence is context in 0.1.6.
-  legacy_context = suppressWarnings(csdg_evidence_record("G5", TRUE, "graded_support", result_direction = "supports",
-    claim_consequence = "unresolved", rationale = "A remaining qualification recorded in version 0.1.5."))
+  missing_context = csdg_evidence_record("G5", TRUE, "context", availability = "unavailable",
+    result_direction = "not_evaluated", rationale = "No additional descriptive analysis was available.")
   threat = csdg_evidence_record("G1", TRUE, "unresolved_threat",
     rationale = "The optimism caused by predictor selection was not quantified.",
     required_property = "Held-out performance is not inflated by predictor selection.",
@@ -28,7 +27,7 @@ test_that("predefined cases preserve the decision rule", {
     list(property()), list(property(), failed), list(property(), missing),
     list(property(), irrelevant), list(irrelevant), list(context),
     list(property(), inconclusive), list(property(), counterevidence), list(property(), objection),
-    list(property(), legacy_context), list(failed, missing), list(property(), threat)
+    list(property(), missing_context), list(failed, missing), list(property(), threat)
   )
   expected = c("met", "not_met", "unresolved", "met", "unresolved", "unresolved", "unresolved",
     "not_met", "met", "met", "not_met", "unresolved")

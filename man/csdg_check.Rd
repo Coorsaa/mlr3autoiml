@@ -19,10 +19,17 @@ csdg_check(
   max_r2 = 0.5,
   dependent_groups = NULL,
   level = 0.95,
+  se_factor = 2,
+  se_factor_dependent = 3,
+  se_factor_r2 = 0.16,
   interval_rule = c("open_if_inconclusive", "report_only"),
+  mc_precision = 0.1,
+  mc_repetitions = 500L,
+  dependence_scope = c("no_ratio", "order", "all", "none"),
+  dependence_r2 = 0.16,
+  tie_decision = c("ratio", "open"),
   judgments = NULL,
-  note = NULL,
-  max_cor = NULL
+  note = NULL
 )
 
 \method{format}{CSDGCheck}(x, width = getOption("width", 80L), details = FALSE, ...)
@@ -58,9 +65,10 @@ which for a claim that the predictions rise (or fall) also bounds the decrease (
 points; defaults to 0.02 on the probability scale (classification) or 0.1 times the standard deviation of the
 outcome (regression).}
 
-\item{max_r2}{\eqn{R^2} of a named predictor on all other predictors from which it is flagged by the dependence
+\item{max_r2}{\eqn{R^2} of a named predictor on all other predictors from which it is flagged by the extrapolation
 screen (default 0.5, a package default; for two predictors, it corresponds to an absolute correlation of about
-.71).}
+.71).
+The screen has its own cutoff; it does not read \code{dependence_r2} or \code{se_factor_r2}.}
 
 \item{dependent_groups}{Optional named list of character vectors: groups of predictors that the researcher knows
 to be dependent (for example items of one scale or recodings of one variable).
@@ -69,16 +77,63 @@ PFI of a group that contains the whole declared group covers it.}
 
 \item{level}{Confidence level of the corrected interval and of the Monte Carlo quantile.}
 
+\item{se_factor}{Factor (at least 1) by which the standard error of every corrected interval that decides a status
+is multiplied, except where \code{se_factor_dependent} applies; default 2, the interval rule of the article.
+\code{se_factor = 1} with \code{se_factor_dependent = 1} uses the corrected interval itself.}
+
+\item{se_factor_dependent}{Factor (at least 1) for the interval of a comparison of two predictors that predict each
+other with \eqn{R^2} of at least \code{se_factor_r2}; default 3, the interval rule of the article.
+The factor 3 was set in the article's simulations with correlation .5 at n = 1,000 (Supplement C); with the
+defaults, it decides the ratio comparisons of relies-mainly claims, the comparisons with a group, and, through
+the ratio criterion of the tie rule, the comparisons of two such predictors without a ratio margin of at least 2.
+For a sparse learner, see \code{dependence_scope}.
+If it is smaller than \code{se_factor}, \code{se_factor} applies; \code{se_factor_dependent = se_factor} applies \code{se_factor} to
+every interval.}
+
+\item{se_factor_r2}{\eqn{R^2} of two predictors on each other from which their comparison uses
+\code{se_factor_dependent} (default 0.16; for two numeric predictors, an absolute correlation of .40).
+It is the pairwise \eqn{R^2} of the tie rule (\code{dependence_r2}); for a comparison with a group, the largest
+pairwise \eqn{R^2} between the predictor and a member of the group counts.}
+
 \item{interval_rule}{\code{"open_if_inconclusive"} (default; see Description) or \code{"report_only"}.}
+
+\item{mc_precision}{The article's Monte Carlo rule for the Monte Carlo error of PFI (see Description): the largest
+ratio of the Monte Carlo standard error of a comparison to its standard error after \code{se_factor}; default 0.1, as
+the article fixes it. \code{NULL} reports the ratios without applying the rule.}
+
+\item{mc_repetitions}{Number of permutations per fold from which the Monte Carlo rule counts as fulfilled (default
+500, the next step that the article fixes).}
+
+\item{dependence_scope}{Comparisons of two predictors to which the tie rule applies (see Description):
+\code{"no_ratio"} (default; every comparison without a ratio margin of at least 2: order, top-k, a relies-mainly claim
+with a factor below 2, and equivalence), \code{"order"} (the comparison of an order claim only, the scope of the plan
+of the article's validation simulation of the defaults in Supplement C, kept to reproduce it), \code{"all"}, or
+\code{"none"}.
+Without it in the call, the default is \code{"all"}, the default for a sparse learner, if a covered learner has an L1
+or elastic-net penalty (with a message), and \code{"no_ratio"} otherwise; under \code{"all"}, a comparison of two
+predictors with \eqn{R^2} of at least .16 is open in every claim type.
+A scope in the call overrides the default and is recorded as set by the analyst, for example \code{"all"} for a
+pipeline with a predictor selection estimated on the training data, or another scope when a simulation of the
+planned design supports a factor.}
+
+\item{dependence_r2}{\eqn{R^2} of two predictors on each other from which a comparison between them falls under
+the tie rule (default 0.16, the article's cutoff; for two numeric predictors, an absolute correlation of .40).
+The same \eqn{R^2} sets the factor of the interval (\code{se_factor_r2}): with the defaults, an order or top-k
+comparison, or a comparison of a relies-mainly claim with a factor below 2, of predictors with \eqn{R^2} of at
+least .16 is decided by the ratio criterion, and the comparisons of relies-mainly claims with a factor of at
+least 2 between such predictors are decided by their own interval with the standard error tripled.}
+
+\item{tie_decision}{How the tie rule decides a comparison in its scope under the scopes \code{"no_ratio"} and \code{"order"}:
+\code{"ratio"} (default) by the ratio criterion, as the corresponding ratio comparison with factor 2 (supported if the
+first predictor's PFI exceeds twice the second's, contradicted if the second's exceeds twice the first's, open
+otherwise); \code{"open"} leaves every comparison in the scope open whatever its interval shows (the rule evaluated in
+the article's validation simulation of the defaults in Supplement C, kept to reproduce it).
+Under the scope \code{"all"}, every comparison in the scope is open.}
 
 \item{judgments}{Optional \code{\link[=csdg_judge]{csdg_judge()}} result or list of them, for properties that cannot be computed, such as
 G0b.}
 
 \item{note}{Optional note stored with the check.}
-
-\item{max_cor}{Deprecated since version 0.3.0; replaced by \code{max_r2}.
-If given, \code{max_r2 = max_cor^2} is used with a deprecation warning, which flags at least the predictors that the
-pairwise screen of earlier versions flagged.}
 
 \item{width}{For \code{print()}: line width.}
 
@@ -95,13 +150,34 @@ A \code{CSDGCheck} list with \code{claim}, \code{criteria} (fixed values, their 
 \code{table} (one row per property or context entry: \code{gate}, \code{gate_name}, \code{check}, \code{learner}, \code{role}, \code{property},
 \code{criterion}, \code{observation}, \code{relevance}, \code{status}, and \code{summary}), \code{details} (the computed numbers per check;
 per learner, \code{details$content} holds every comparison of a named with another predictor in \code{comparisons}, the
-weakest comparison of each named predictor in \code{margins}, and the other predictor with the largest mean PFI in
-\code{largest_other}; \code{details$dependence} holds the dependence screen, with the \eqn{R^2} of each named predictor on
-all other predictors, the group of grouped PFI that contains it with its \eqn{R^2} on the predictors outside the
-group (\code{r2_outside}), \code{covered}, and \code{flagged}), \code{records} (one \code{\link[=csdg_evidence_record]{csdg_evidence_record()}} per row),
+weakest comparison of each named predictor in \code{margins} (both with \code{estimate}, \code{lower}, \code{upper}, the corrected
+standard error \code{se} before the factor, \code{se_factor}, the factor of the interval (\code{se_factor}, or
+\code{se_factor_dependent} for two predictors with \code{pair_r2} of at least \code{se_factor_r2}), \code{mc_se}, \code{mc_threshold},
+\code{mc_ratio} (the Monte Carlo standard error over the standard error after \code{se_factor}; the article's ratio is
+\code{mc_ratio / mc_precision}, see Description), \code{status}, and \code{reason}: \code{"interval"}, \code{"negligible"}, \code{"within_mc"},
+\code{"mc_precision"}, \code{"dependent_pair"} (tie rule), or \code{"extrapolation"} (a reversal of a predictor that the
+extrapolation screen flags) for an open comparison, \code{holding_factor}, the largest factor at which its status
+holds (for a comparison that its interval supports or contradicts, the distance of \code{estimate} beyond the
+smallest relevant difference in the decided direction divided by the t quantile times \code{se}, so that the interval
+with the standard error multiplied by \code{holding_factor} reaches the smallest relevant difference; for a comparison
+decided by the ratio criterion, that of the deciding ratio comparison; \code{NA} for an open comparison and where no
+interval decides), \code{pair_r2}, the \eqn{R^2} of the two predictors on each other, computed with the task data,
+and the columns of the tie rule: \code{tie_rule} (\code{""} outside the rule, \code{"ratio"} for a comparison decided by the
+ratio criterion, \code{"open"} for one it leaves open), \code{ratio} (2), the ratio comparison of the predictor with the
+other predictor (\code{ratio_estimate}, \code{ratio_lower}, \code{ratio_upper}, \code{ratio_status}, \code{ratio_reason}), the mirrored
+one (\verb{mirror_*}), and \code{ratio_mc} (the Monte Carlo rule alone keeps one of them from being supported)), and the
+other predictor with the largest mean PFI in \code{largest_other}; \code{details$minimum_importance} and
+\code{details$procedure} have \code{holding_factor} as well (for the minimum importance, against the minimum, and \code{NA} for
+a supported minimum importance, which needs no interval); \code{details$range_note} holds the note on the calibrated
+range (see Description) or is \code{NULL}, and \code{details$category_note} the note on predictors entered as categories or
+\code{NULL}; \code{details$dependence} holds the extrapolation screen, with the \eqn{R^2} of
+each named predictor on all other predictors, the group of grouped PFI that contains it with its \eqn{R^2} on the
+predictors outside the group (\code{r2_outside}), \code{covered}, and \code{flagged}), \code{records} (one \code{\link[=csdg_evidence_record]{csdg_evidence_record()}}
+per row),
 \code{plan} (\code{\link[=csdg_gate_plan]{csdg_gate_plan()}}), \code{measurement}, \code{explanation}, \code{judgments}, \code{note}, \code{origin}, and \code{source}.
-\code{print()} shows gate, check, status, and observation (\code{details = TRUE} adds criterion and relevance), \code{plot()}
-draws the fold values against the criterion, and \code{as.data.table()} returns \code{table}.
+\code{print()} shows gate, check, status, and observation (\code{details = TRUE} adds criterion and relevance) and, below
+the criteria, one line that names the comparisons whose interval used \code{se_factor_dependent}; \code{plot()} draws the
+fold values against the criterion, and \code{as.data.table()} returns \code{table}.
 Each call is added to the claim log (\code{\link[=csdg_claim_log]{csdg_claim_log()}}).
 }
 \description{
@@ -117,7 +193,9 @@ The checks are:
 \code{csdg_check(claim, imp, judgments = csdg_judge("G0b", supported(), note = "..."))}.
 Whether the variables were measured, coded, and sampled so that they cover what the claim names cannot be
 computed from the data, so an assessment stays unresolved until G0b is judged.
-A claim that names constructs (\code{refers_to = "constructs"}) also needs validity evidence for them.
+A claim that names constructs (\code{refers_to = "constructs"}) also needs validity evidence for them, judged by the
+article's defaults for a construct (see \code{\link[=csdg_judge]{csdg_judge()}}); a contradiction is the coverage rule, under which the
+claim is not met without being shown false.
 \item G1 (predictive performance, context): held-out loss of each covered learner versus the model without
 predictors.
 \item G2 (content): the claim's words translated into margins on the learner average.
@@ -142,9 +220,10 @@ nothing.
 For a ranking claim, as for the content, each named predictor is compared with every group of grouped PFI that
 contains no named predictor and, with conditional PFI, with every other predictor if either of the two is
 conditioned; the observation shows the weakest comparison of each named predictor.
-\item G2 (dependence): for each named predictor, the \eqn{R^2} of a linear regression of that predictor on all other
-predictors (factors one-hot encoded; for a factor predictor, the largest \eqn{R^2} over its level indicators),
-computed on the data of the importance (the rows of the task, complete cases).
+\item G2 (extrapolation screen; \code{check = "dependence"} in \code{table}): for each named predictor, the \eqn{R^2} of a linear
+regression of that predictor on all other predictors (factors one-hot encoded; for a factor predictor, the
+largest \eqn{R^2} over its level indicators), computed on the data of the importance (the rows of the task,
+complete cases).
 A named predictor is flagged if its \eqn{R^2} is at least \code{max_r2} or if it belongs to a group in
 \code{dependent_groups}, unless conditional or grouped PFI covers it; marginal PFI may then be redistributed between
 dependent predictors.
@@ -156,33 +235,87 @@ A group that leaves out such predictors permutes the predictor without them, so 
 redistributed to them, as with a block of indices that omits offsetting indices.
 A flag is an unresolved threat that leaves G2 open, or context with \code{marginal_only = TRUE}; without a flag, the
 \eqn{R^2} values are reported as context.
+Evidence on which the threat bears cannot contradict the claim: a comparison of a flagged predictor in the content
+that its interval contradicts, and a shortfall of a flagged predictor below the minimum importance, are open
+(reason \code{"extrapolation"}), because their marginal PFI rests on unrealistic inputs; a contradiction by other
+comparisons, a reversal under grouped or conditional PFI (procedure), or a judgment still contradicts G2.
 Unlike a pairwise correlation, the \eqn{R^2} also detects a predictor that other predictors determine jointly.
 \item G5 (stability): in each fold, the claim's selection rule is applied again (for example, the top \code{k} and the
 ratio are recomputed; ties at the cutoff do not count as reproduced), and the share of folds that reproduce the
 result must be at least \code{stability}; neighboring cutoffs are reported.
 For a direction claim, the change between the percentiles and, for a claim that the predictions rise or fall,
 the adjacent grid points of the ALE are checked in each fold (see below).
-A failing fold counts only if it fails beyond Monte Carlo error (with a two-sided Holm adjustment when every fold
-is required) and by at least the smallest relevant difference; otherwise it is undecided.
-The property is supported if enough folds hold, contradicted if too few would hold even if every undecided fold
-held, and open otherwise.
+The property is supported if enough folds hold and open otherwise: the fold results of a claim about a learner
+carry the sampling error of the held-out folds as well as the Monte Carlo error, so a shortfall of the share of
+folds leaves stability open and does not contradict the claim, as in the article.
+Stability is contradicted only by repetitions that differ by Monte Carlo error alone, such as new seeds for a
+fixed model and case; such a judgment is entered with \code{\link[=csdg_judge]{csdg_judge()}} or \code{\link[=csdg_evidence_record]{csdg_evidence_record()}}.
+The observation classifies each failing fold: it fails if it fails beyond Monte Carlo error (with a two-sided
+Holm adjustment when every fold is required) and by at least the smallest relevant difference, and it is
+undecided otherwise.
 \item G6a (models): when the claim covers several learners, its content and minimum importance are required for each;
 otherwise the other learners' results are reported as context.
 }
 
+Every interval that decides a status is the corrected resampled t interval of the learner average
+(\code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}}; two-sided, \code{level = 0.95}) with its standard error multiplied by a factor, the
+interval rule of the article: with K-fold cross-validation the corrected interval itself is still too lenient.
+The factor is \code{se_factor} (default 2), except for a comparison of two predictors that predict each other with
+\eqn{R^2} of at least \code{se_factor_r2} (default .16), whose factor is \code{se_factor_dependent} (default 3).
+The \eqn{R^2} is the pairwise estimate of the tie rule (see below), so both rules read one number, and it sets the
+factor whatever \code{dependence_scope}.
+Comparisons of two predictors are the comparison of an order claim and the comparisons of a named with another
+predictor of a ranking claim, in the content and with conditional PFI in the procedure, for PFI and for LOCO.
+A comparison of a named predictor with a group of grouped PFI or LOCO in the procedure uses the largest pairwise
+\eqn{R^2} between the predictor and a member of the group.
+The properties of a single predictor (the minimum importance and the change of a direction claim) keep
+\code{se_factor}.
+In the article's simulations (Supplement C), the doubled interval held for uncorrelated predictors (XGBoost, the
+random forest, and the lasso) and was at the nominal rate within Monte Carlo error at a correlation of .3 (least
+squares); the factor 3 and the cutoff .16 were set in designs with correlation .5 at n = 1,000.
+Within correlated pairs, the factor needed grew with n, so the tie rule decides the comparisons of such pairs
+without a ratio margin of at least 2 by the ratio criterion, as a ratio comparison with the factor 3 (see below).
+Within correlated pairs (pairwise \eqn{R^2} of at least .16), the defaults are calibrated by simulation up to about
+1,000 cases (see the range note below).
+For a sparse learner, see the tie rule below.
+\code{se_factor_dependent = se_factor} applies \code{se_factor} to every interval.
+The rule holds for every claim type: the content of ranking, order, and direction claims, the grouped and
+conditional comparisons of the procedure, and the shortfall of the minimum importance, which shows that a named
+predictor matters less than the minimum.
+Each content observation states the interval, its standard error after the factor, and the Monte Carlo standard
+error next to it.
+With r repetitions of K-fold cross-validation (Bouckaert and Frank, 2004; for example \code{mlr3::rsmp("repeated_cv")}
+or \code{\link[=csdg_grouped_resampling]{csdg_grouped_resampling()}} with \code{repeats}), the learner average is the mean of all r K fold values, and
+\eqn{s^2} is their variance; repetitions reduce the noise of the split but reuse the same observations, so the
+variance keeps the factor 1/K of a single cross-validation, \eqn{(1/K + n_{test}/n_{train})\, s^2}, the t quantile
+has K - 1 degrees of freedom, and the standard error is multiplied by its factor as before (\code{criteria$cv_variance}
+records the variance; see \code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}}).
+The stability criterion then counts all r K fits.
+
 Status of a margin (content, and the grouped or conditional comparisons of the procedure): the margin is
 supported if it holds beyond Monte Carlo error and, with \code{interval_rule = "open_if_inconclusive"}, the lower bound
-of its corrected resampled t interval (\code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}}) is at least the smallest relevant
-difference; it is contradicted if it fails beyond Monte Carlo error and the upper bound is at most minus the
-smallest relevant difference; otherwise it is open.
-The rule is symmetric: the article treats a property that hinges on a difference whose corrected interval
-includes zero, or excludes it by less than the smallest relevant difference, as open, in either direction.
+of its interval is at least the smallest relevant difference; it is contradicted if it fails beyond Monte Carlo
+error and the upper bound is at most minus the smallest relevant difference; otherwise it is open.
+The rule is symmetric: the article treats a property that hinges on a difference whose interval includes zero, or
+excludes it by less than the smallest relevant difference, as open, in either direction.
+If the whole interval lies within the smallest relevant difference of zero, the difference is negligible: the
+property stays open, because a negligible difference neither supports nor contradicts the claim, and the
+observation notes "negligible difference" and the equivalence claim to which the claim can be revised, for
+example "XGBoost relies about equally on a and b; the difference of their PFI lies within the smallest relevant
+difference".
+Such a revision is a new claim, whose criterion is that the interval lies within that margin, as in equivalence
+testing (Lakens et al., 2018); \code{\link[=csdg_assess]{csdg_assess()}} lists it among the options.
+The equivalence revision of a comparison with a margin factor below 2 (for example "relies about equally") between
+two predictors that predict each other with \eqn{R^2} of at least \code{dependence_r2} is a comparison without a ratio
+margin of at least 2, which the ratio criterion does not decide, so the tie rule leaves it open (see below), and no
+revision is suggested.
 With \code{interval_rule = "report_only"}, the interval is only reported.
 The minimum importance is supported if the mean PFI is at least the minimum beyond Monte Carlo error, open within
 Monte Carlo error, and contradicted if it is below beyond Monte Carlo error and (by default) the upper bound of its
-corrected interval is below the minimum.
+interval is below the minimum.
 For direction claims, the change must reach \code{min_change} with its lower bound, and a contradiction needs a change
-in the opposite direction whose upper bound is at most \code{-min_change}.
+in the opposite direction whose upper bound is at most \code{-min_change}; a change whose whole interval lies within
+\code{min_change} of zero is negligible.
 A fold reproduces a claim that the predictions rise with a predictor (\code{\link[=claim_direction]{claim_direction()}} with \code{monotone = TRUE},
 the default) only if the change between the percentiles is at least \code{min_change} and no decrease of the ALE
 between adjacent grid points in the range between the percentiles exceeds \code{min_change}, as the article's default
@@ -191,25 +324,167 @@ which both hold, and its observation reports the largest such decrease (or incre
 A claim that the predictions are higher (or lower) at the upper than at the lower percentile (\code{monotone = FALSE})
 needs only the change in each fold.
 
-The Monte Carlo rule compares a difference with the .975 quantile (for \code{level = 0.95}) of the t distribution with
-R - 1 degrees of freedom times its Monte Carlo standard error (\code{\link[=csdg_pfi_mc_difference]{csdg_pfi_mc_difference()}}); a decisive difference
-within Monte Carlo error leaves the property open.
+A difference between PFI values counts only beyond Monte Carlo error: its absolute value must exceed the .975
+quantile (for \code{level = 0.95}) of the t distribution with R - 1 degrees of freedom times its Monte Carlo standard
+error (\code{\link[=csdg_pfi_mc_difference]{csdg_pfi_mc_difference()}}); a decisive difference within Monte Carlo error leaves the property open.
+The Monte Carlo standard error of each comparison and its ratio to the standard error after \code{se_factor} are in
+\code{details$content[[learner]]$comparisons} (\code{mc_se}, \code{se}, \code{mc_ratio}; \code{se_factor} holds the factor of the
+comparison's interval).
+The article fixes the number of permutations in advance (20 per fold and predictor) and adds the Monte Carlo rule
+(\code{mc_precision}): if the Monte Carlo standard error of a decisive estimate exceeds one tenth of its sampling
+standard error after \code{se_factor}, the property is open until PFI with 500 permutations per fold has been computed.
+The rule uses \code{se_factor} also for a comparison whose interval uses \code{se_factor_dependent}.
+By default (\code{mc_precision = 0.1}), the rule applies to every comparison of the content and of the procedure: with
+fewer than \code{mc_repetitions} (500) permutations per fold, a comparison whose \code{mc_ratio} exceeds \code{mc_precision} is
+open whatever its estimate, and the observation names its Monte Carlo standard error and says that PFI with 500
+permutations per fold decides it (\code{csdg_importance(fits, repetitions = 500)}, then \code{csdg_check()} again); with at
+least \code{mc_repetitions} permutations, the rule is fulfilled.
+The minimum importance needs only a difference beyond Monte Carlo error.
+\code{mc_precision = NULL} reports the ratios without applying the Monte Carlo rule.
+Scale of the ratio: \code{mc_ratio} divides the Monte Carlo standard error by the standard error after \code{se_factor} (the
+doubled standard error), whereas the article reports the ratio of the Monte Carlo standard error to its bound, one
+tenth of the doubled standard error.
+The article's ratio is therefore \code{mc_ratio / mc_precision}, ten times \code{mc_ratio} with the default
+\code{mc_precision = 0.1} (an \code{mc_ratio} of 0.107 is the article's 1.07), and the rule requires 500 permutations when the
+article's ratio exceeds 1, that is, when \code{mc_ratio} exceeds \code{mc_precision}.
 When every fold is required, failing folds are compared in a two-sided Holm step-down, as in the article: ordered
 by the ratio of the difference to its Monte Carlo standard error, the i-th failing fold is compared with
 \code{qt(1 - (1 - level) / (2 * (K - i + 1)), R - 1)} times its standard error (with \code{level = 0.95},
 \code{qt(1 - 0.025 / K, R - 1)} for the largest reversal), and from the first fold within its threshold on, the
 remaining failing folds count as within Monte Carlo error.
+The classification of the failing folds is reported; it does not change the status of the stability property.
+
+Tie rule: two predictors that predict each other with \eqn{R^2} of at least \code{dependence_r2} (default .16) can be
+exchangeable for the learner, which may favor either of them; because the fold models share most of their training
+data, the folds do not show this, and the corrected interval understates the uncertainty of a comparison between
+them.
+A comparison between such predictors within the scope of the rule is therefore decided by the ratio criterion
+(\code{tie_decision = "ratio"}, the default): its ratio comparison, the PFI of the first predictor minus twice that of
+the second, is computed exactly as a comparison of a relies-mainly claim with factor 2, with the interval of the
+interval rule (the standard error tripled for such a pair), the smallest relevant difference, the requirement of a
+difference beyond Monte Carlo error, and the Monte Carlo rule.
+The comparison is supported if the first predictor's PFI exceeds twice the second's by this criterion,
+contradicted if the second's exceeds twice the first's (the mirrored ratio comparison is supported), and open
+otherwise, as an unresolved threat (reason \code{"dependent_pair"}).
+The comparison's own interval does not decide it: the threat bears on that interval, and evidence on which an
+unresolved threat bears cannot contradict a property, as in the article.
+Within a correlated pair, a supported comparison of a relies-mainly claim therefore entails the supported comparison
+of the top-k claim on the same predictors and importance: both rest on the same ratio comparison, as does a
+comparison of a relies-mainly claim with a factor below 2.
+New data settle an open comparison only if one of the two predictors has at least twice the other's PFI; the
+observation names the pair, its \eqn{R^2}, and both ratio comparisons, and says that a claim about the pair
+(grouped PFI) or about a fitted model does not need that margin; \code{\link[=csdg_assess]{csdg_assess()}} lists the grouped PFI among the
+options.
+\code{details$content[[learner]]$comparisons} records the comparisons that the ratio criterion decided (\code{tie_rule} is
+\code{"ratio"}, and \code{"open"} for a comparison that the rule leaves open) with both ratio comparisons (\verb{ratio_*}, the
+first minus twice the second, and \verb{mirror_*}, the second minus twice the first), and the content observation and
+its record name them.
+\code{tie_decision = "open"} leaves every comparison in the scope open whatever its interval shows (the rule evaluated
+in the article's validation simulation of the defaults in Supplement C, kept to reproduce it).
+\code{dependence_scope = "no_ratio"} (default) applies the rule to every comparison of two predictors without a ratio
+margin of at least 2: the comparison of an order claim, the comparisons of a top-k claim (including top-1) between
+a named and another predictor, those of a relies-mainly claim with a factor below 2 (for example 1 or 1.5), and the
+equivalence revision of such a comparison, which stays open, because the ratio criterion does not decide an
+equivalence.
+A comparison with a factor below 2 is decided like one without a ratio margin, by the ratio criterion with the
+ratio 2, because its own interval would face the same threat.
+The comparisons of a relies-mainly claim with a factor of at least 2 ("mainly", by default 2) are decided by their
+own interval, with the standard error tripled for such a pair.
+\code{"order"} applies the rule to the comparison of an order claim only (the scope of the plan of the article's
+validation simulation of the defaults in Supplement C, kept to reproduce it), \code{"all"} to every comparison of two
+predictors, each open whatever its interval shows (the default for a sparse learner), and \code{"none"} switches it off.
+In each scope, the rule applies to these comparisons in the content and, with conditional PFI, in the procedure,
+where the ratio criterion reads the conditional PFI.
+The rule concerns two single predictors: a comparison that involves a group of grouped PFI (in the procedure) is
+decided with the factor of the interval rule (3 if a member of the group and the predictor have \eqn{R^2} of at
+least \code{se_factor_r2}) and is not subject to the tie rule.
+The pairwise \eqn{R^2} of the tie rule and of the interval rule is the larger \eqn{R^2} of the two least-squares
+regressions (with intercept) of one predictor on the other, computed on the rows of the task in which both
+predictors are observed (the complete cases of the pair); a factor, character, or logical predictor is coded as one
+indicator column per level, so as the regressor it enters with all its indicator columns, and as the outcome its
+\eqn{R^2} is the largest over the regressions of its indicator columns.
+\code{\link[=csdg_confirm]{csdg_confirm()}} computes it on the new data.
+Because a categorical predictor enters with its indicator columns, ordered items entered as categories can fall below
+the cutoff: for such items, this \eqn{R^2} can run well below the squared correlation of their codes, and the cutoff
+was calibrated with continuous predictors; entered as numeric scores, they are covered (see the note on predictors
+entered as categories below).
+The extrapolation screen uses the same convention for a categorical named predictor, so for ordered items entered
+as categories it errs toward no threat.
+
+Holding factor: each comparison table reports \code{holding_factor}, the largest factor at which the status of a
+comparison holds.
+For a comparison that its interval supports or contradicts, it is the distance of the estimate beyond the smallest
+relevant difference in the decided direction divided by the t quantile times the corrected standard error before
+any factor (\code{se}), that is, the factor of the standard error at which the bound of the interval reaches the
+smallest relevant difference (for the minimum importance, the minimum; for a direction claim, the minimum change).
+A comparison decided by the ratio criterion of the tie rule has the holding factor of the deciding ratio comparison.
+An open comparison, and one whose status no interval decides (a supported minimum importance, which needs only a
+mean beyond Monte Carlo error, or \code{interval_rule = "report_only"}), has \code{NA}; a decided comparison whose corrected
+standard error is 0 has \code{Inf}.
+A supported or contradicted comparison has a holding factor of at least the factor of its interval.
+
+Range note: within correlated pairs (pairwise \eqn{R^2} of at least .16), the defaults are calibrated by simulation
+up to about 1,000 cases (Supplement C of the article).
+If a comparison of two single predictors with pairwise \eqn{R^2} of at least \code{dependence_r2} decides the status of
+a required property (it is supported in a supported content or procedure, or contradicted in a contradicted one;
+PFI) and the task has more than 1,000 rows, \code{csdg_check()} and \code{\link[=csdg_confirm]{csdg_confirm()}} print a one-line note (a message):
+it names the comparisons with their holding factors (up to three; with more, the three with the smallest holding
+factors).
+If a holding factor falls below the factor needed in a comparable simulation, treat the comparison as open.
+When no simulation is comparable, report that the comparison falls outside the calibrated range (Supplement C).
+The note changes no status.
+\code{details$range_note} holds the note, and \code{\link[=csdg_assess]{csdg_assess()}} adds it to the report of the assessment, which is printed
+and exported.
+
+Note on predictors entered as categories: if a comparison of two categorical predictors (factor or character) with
+three or more levels each whose pairwise \eqn{R^2} lies below the cutoff decides the status of a required property
+(as for the range note, whatever the number of rows), \code{csdg_check()} and \code{\link[=csdg_confirm]{csdg_confirm()}} print a one-line note (a
+message) that names the comparisons with their pairwise \eqn{R^2} (up to three; with more, the three with the
+largest \eqn{R^2}).
+For ordered items, this \eqn{R^2} can run well below the squared correlation of their codes, and the cutoff was
+calibrated with continuous predictors; entered as numeric scores, items correlated .40 or more fall under the tie
+rule and the factor 3 (for LOCO, under the factor 3).
+Binary predictors are not named: their two indicator columns carry the same information, so their \eqn{R^2} is
+exact.
+The cutoff is \code{dependence_r2} (\code{se_factor_r2} for LOCO and under the scope \code{"none"}, which have no tie rule).
+The note changes no status.
+\code{details$category_note} holds the note, and \code{\link[=csdg_assess]{csdg_assess()}} adds it to the report of the assessment, which is
+printed and exported; with both notes, the note on the calibrated range comes first.
+
+Sparse learners: a learner with an L1 or elastic-net penalty can keep one of two correlated predictors and drop the
+other.
+Without \code{dependence_scope} in the call, \code{csdg_check()} and \code{\link[=csdg_confirm]{csdg_confirm()}} therefore apply the default for a sparse
+learner, \code{"all"} with \code{dependence_r2 = 0.16}, when a covered learner has such a penalty: a glmnet learner with
+\code{alpha > 0} (glmnet's default being 1; an alpha that is not fixed, such as a tuning token, counts), also inside a
+graph learner or a wrapper, or, without a glmnet component, a learner whose name or id contains "lasso" or
+"elastic".
+They print a message, and the criteria record the source "default for a sparse learner".
+Every comparison of two predictors with \eqn{R^2} of at least .16 is then open, unless a simulation of the planned
+design supports a factor: a \code{dependence_scope} in the call overrides the default and is recorded as set by the
+analyst, with a warning for such a learner if it is not \code{"all"}.
+For a pipeline with a predictor selection estimated on the training data, the scope is the analyst's setting: the
+package warns for a filter step (\code{PipeOpFilter}) under the default scope, and such a selection that it cannot
+detect, such as one inside a custom learner, needs \code{dependence_scope = "all"} in the call.
+A fixed selection of columns, such as \code{po("select")} with a fixed set, is not a sparse learner.
+The rule applies to PFI (LOCO measures the information a predictor does not share with the others) and requires
+the task data in the fits; the factor \code{se_factor_dependent}, which reads the same \eqn{R^2}, also requires the task
+data and applies to PFI and LOCO.
 
 A claim derived from a \code{\link[=csdg_loco]{csdg_loco()}} result is checked in the same way on LOCO: the content, the minimum
-importance, and the stability use the LOCO fold values, and the Monte Carlo rule does not apply, because LOCO is
-computed once per fold.
+importance, and the stability use the LOCO fold values, the interval of a comparison of two predictors uses
+\code{se_factor_dependent} as for PFI, and neither the Monte Carlo rule nor the requirement of a difference beyond Monte
+Carlo error applies, because LOCO is computed once per fold.
 Its wording names refits without single predictors, so grouped LOCO is reported with the procedure but does not
-contradict it, and the dependence screen is context.
+contradict it, and the extrapolation screen is context.
 
 Sources of the default criteria: 1\% of the improvement (minimum importance), 9 of 10 folds (stability), and a
-factor of 2 for "relies mainly on" are conventions of the article; the corrected interval rule is its
-recommendation; \code{min_change} and \code{max_r2} are package defaults.
-Each record states the source of its criterion.
+factor of 2 for "relies mainly on" are conventions of the article; the interval rule (the standard error doubled,
+or tripled for two predictors that predict each other with \eqn{R^2} of at least .16), the tie rule (scope
+\code{"no_ratio"}, \eqn{R^2} of at least .16, decided by the ratio criterion), and the Monte Carlo rule are its
+recommendations; the scope \code{"all"} with \eqn{R^2} .16 is the default for a sparse learner (source "default for a
+sparse learner"); \code{min_change} and \code{max_r2} are package defaults.
+Each record states the source of its criterion; a criterion given in the call that differs from its default, and a
+\code{dependence_scope} given in the call, are "set by the analyst".
 }
 \examples{
 set.seed(1)
@@ -226,6 +501,16 @@ g0b = csdg_judge("G0b", supported(), note = "Simulated variables, measured witho
 chk = csdg_check(claim, imp, judgments = g0b)
 chk
 csdg_assess(chk)
+}
+\references{
+Bouckaert, R. R., and Frank, E. (2004). Evaluating the replicability of significance tests for comparing learning
+algorithms. In Advances in Knowledge Discovery and Data Mining (PAKDD 2004), Lecture Notes in Computer Science,
+vol. 3056 (pp. 3-12). Springer.
+
+Lakens, D., Scheel, A. M., and Isager, P. M. (2018). Equivalence testing for psychological research: A tutorial.
+Advances in Methods and Practices in Psychological Science, 1(2), 259-269.
+
+Nadeau, C., and Bengio, Y. (2003). Inference for the generalization error. Machine Learning, 52, 239-281.
 }
 \seealso{
 \code{\link[=csdg_assess]{csdg_assess()}}, \code{\link[=csdg_judge]{csdg_judge()}}, \code{\link[=csdg_confirm]{csdg_confirm()}}

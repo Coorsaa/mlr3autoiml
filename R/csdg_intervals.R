@@ -10,26 +10,60 @@
 #' where \eqn{s^2} is the sample variance of the K per-fold values (denominator K - 1).
 #' The interval uses the t distribution with K - 1 degrees of freedom.
 #'
-#' Reported descriptively: with K-fold cross-validation the corrected interval is still too lenient, so a property
-#' that hinges on it is open when the interval includes zero or excludes it by less than the smallest relevant
-#' difference fixed in the criterion (Step 4 of the article). When error control matters, the claim needs new data.
+#' With r repetitions of K-fold cross-validation (`folds = K`; Bouckaert and Frank, 2004), the estimate is the mean of
+#' all r K values, \eqn{s^2} is their sample variance, and the t quantile keeps K - 1 degrees of freedom.
+#' Repetitions reduce the noise of the split but reuse the same observations, so the variance keeps the factor 1/K of
+#' a single cross-validation: \eqn{(1/K + n_{test}/n_{train})\, s^2} (`variance = "k"`, the default).
+#' `variance = "bouckaert_frank"` gives the variance \eqn{(1/(r K) + n_{test}/n_{train})\, s^2} of Bouckaert and
+#' Frank (2004), which credits the repetitions and is more lenient; with one repetition the two agree.
+#'
+#' `se_factor` (f) multiplies the corrected standard error before the interval is formed:
+#' \eqn{\bar v \pm t f \hat\sigma_{corr}}, with \eqn{\bar v} the mean of the values and t the t quantile.
+#' With K-fold cross-validation the corrected interval is still too lenient, so [csdg_check()] doubles its standard
+#' error (`se_factor = 2`) for every property that hinges on such an interval and triples it (`se_factor_dependent =
+#' 3`) for a difference between two predictors that predict each other with \eqn{R^2} of at least .16
+#' (`se_factor_r2`), the interval rule of the article (Step 4).
+#' In the article's simulations (Supplement C), the doubled interval held for uncorrelated predictors (XGBoost, the
+#' random forest, and the lasso) and was at the nominal rate within Monte Carlo error at a correlation of .3 (least
+#' squares); the factor 3 and the cutoff .16 were set in designs with correlation .5 at n = 1,000.
+#' Within correlated pairs, the factor needed grew with n, so the tie rule of [csdg_check()] decides the comparisons of
+#' such pairs without a ratio margin of at least 2 (order, top-k, and a relies-mainly claim with a factor below 2) by
+#' the ratio criterion, a ratio comparison with factor 2 and the standard error tripled, and leaves the equivalence
+#' revision of such a comparison open.
+#' The default here, `se_factor = 1`, gives the corrected interval itself, reported descriptively.
+#' When error control matters, the claim needs new data.
 #'
 #' @param values Numeric vector of per-fold values (length K >= 2, finite), or a result of [csdg_fold_pfi()]. For a
 #'   PFI result, supply `feature_group`; the per-fold values are then the fold importance of that group, minus
 #'   `factor` times the fold importance of the group `minus` if given.
-#' @param n_train,n_test Numbers of training and test observations per fold: scalars or vectors of length K. Vectors
-#'   are summarized by the ratio of their means. For a PFI result, `n_test` defaults to the fold sizes stored in it
-#'   (`n_assessment`); `n_train` must be supplied.
+#' @param n_train,n_test Numbers of training and test observations per fold: scalars or vectors of the length of
+#'   `values`. Vectors are summarized by the ratio of their means. For a PFI result, `n_test` defaults to the fold
+#'   sizes stored in it (`n_assessment`); `n_train` must be supplied.
 #' @param level Confidence level.
 #' @param alternative `"two.sided"`, `"greater"` (lower limit only), or `"less"` (upper limit only).
 #' @param feature_group,minus,factor Used only when `values` is a [csdg_fold_pfi()] result.
+#' @param se_factor Factor (at least 1) by which the corrected standard error is multiplied for the interval;
+#'   [csdg_check()] uses 2, and 3 for a difference between two predictors that predict each other with \eqn{R^2} of
+#'   at least .16.
+#' @param folds For repeated cross-validation: the number of folds K per repetition, when `values` holds the r K
+#'   values of r repetitions (the length of `values` must be a multiple of `folds`); the t quantile then has K - 1
+#'   degrees of freedom. `NULL` (default) treats the values as one repetition, with as many folds as values; for a
+#'   [csdg_fold_pfi()] result with several repetitions, it defaults to the number of folds stored in it.
+#' @param variance For repeated cross-validation: `"k"` or `"bouckaert_frank"` (see Description); `NULL` (default)
+#'   uses `"k"`, the variance of [csdg_check()].
 #'
-#' @return A one-row `data.table` with `estimate` (mean of the values), `se` (corrected standard error), `lower`,
-#'   `upper`, `df`, `K`, `level`, `alternative`, `se_uncorrected` (\eqn{s/\sqrt{K}}), `correction_factor`
-#'   (\eqn{1 + K n_{test}/n_{train}}, the ratio of the corrected to the uncorrected variance), `n_train`, and
-#'   `n_test`; the attribute `note` states how to report the interval. If all values are equal, `se` is 0 and the
-#'   interval is degenerate.
+#' @return A one-row `data.table` with `estimate` (mean of the values), `se` (corrected standard error, before
+#'   `se_factor` is applied), `lower`, `upper` (`estimate` minus and plus the t quantile times `se_factor` times
+#'   `se`), `df`, `K` (the number of values), `level`, `alternative`, `se_factor`, `folds` (per repetition),
+#'   `repetitions`, `variance` (the variance used for repeated cross-validation), `se_uncorrected`
+#'   (\eqn{s/\sqrt{K}}), `correction_factor` (the ratio of the corrected to the uncorrected variance,
+#'   \eqn{1 + K n_{test}/n_{train}} for one repetition), `n_train`, and `n_test`; the attribute `note` states how to
+#'   report the interval. If all values are equal, `se` is 0 and the interval is degenerate.
 #' @references
+#' Bouckaert, R. R., and Frank, E. (2004). Evaluating the replicability of significance tests for comparing learning
+#' algorithms. In Advances in Knowledge Discovery and Data Mining (PAKDD 2004), Lecture Notes in Computer Science,
+#' vol. 3056 (pp. 3-12). Springer.
+#'
 #' Nadeau, C., and Bengio, Y. (2003). Inference for the generalization error. Machine Learning, 52, 239-281.
 #'
 #' Molnar, C., Freiesleben, T., König, G., Herbinger, J., Reisinger, T., Casalicchio, G., Wright, M. N., and
@@ -37,16 +71,29 @@
 #' process. In World Conference on Explainable Artificial Intelligence (pp. 456-479). Springer.
 #' @examples
 #' csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032), n_train = 800, n_test = 200)
+#' # The interval that csdg_check() uses, with the standard error doubled
+#' csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032), n_train = 800, n_test = 200,
+#'   se_factor = 2)
+#' # For a difference between two predictors with R^2 of at least .16 on each other, tripled
+#' csdg_learner_pfi_interval(c(0.010, 0.014, 0.008, 0.016, 0.012), n_train = 800, n_test = 200,
+#'   se_factor = 3)
+#' # Two repetitions of 5-fold cross-validation: mean of the 10 values, t with 4 degrees of freedom
+#' csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032, 0.031, 0.035, 0.029, 0.033, 0.030),
+#'   n_train = 800, n_test = 200, folds = 5)
 #' @export
 csdg_learner_pfi_interval = function(values, n_train = NULL, n_test = NULL, level = 0.95,
                                      alternative = c("two.sided", "greater", "less"),
-                                     feature_group = NULL, minus = NULL, factor = 1) {
+                                     feature_group = NULL, minus = NULL, factor = 1, se_factor = 1, folds = NULL,
+                                     variance = NULL) {
   alternative = match.arg(alternative)
+  variance = variance %||% .csdg_repeated_cv_variance()
+  assert_choice(variance, .csdg_repeated_cv_variances, .var.name = "variance")
   if (is.list(values) && !is.null(values$per_iteration)) {
     extracted = .csdg_pfi_fold_values(values, feature_group, minus, factor)
     values = extracted$values
     n_train = n_train %||% extracted$n_train
     n_test = n_test %||% extracted$n_test
+    folds = folds %||% extracted$folds
   }
   assert_numeric(values, finite = TRUE, any.missing = FALSE, min.len = 2L, .var.name = "values")
   if (is.null(n_train) || is.null(n_test)) {
@@ -63,18 +110,24 @@ csdg_learner_pfi_interval = function(values, n_train = NULL, n_test = NULL, leve
   }
   assert_number(level, lower = 0, upper = 1, .var.name = "level")
   if (level <= 0 || level >= 1) .csdg_stop("`level` must lie strictly between 0 and 1.")
+  assert_number(se_factor, lower = 1, finite = TRUE, .var.name = "se_factor")
+  assert_int(folds, lower = 2L, null.ok = TRUE, .var.name = "folds")
+  folds = as.integer(folds %||% k)
+  if (k %% folds != 0L) {
+    .csdg_stop("The %d values are not r repetitions of %d folds; `folds` must divide their number.", k, folds)
+  }
   ratio = mean(n_test) / mean(n_train)
   estimate = mean(values)
   s2 = stats::var(values)
   if (!is.finite(s2)) .csdg_stop("The variance of `values` is not finite.")
-  se = sqrt((1 / k + ratio) * s2)
-  df = k - 1L
+  se = sqrt(.csdg_corrected_variance(s2, n_values = k, folds = folds, ratio = ratio, variance = variance))
+  df = folds - 1L
   q = switch(alternative,
     two.sided = stats::qt(1 - (1 - level) / 2, df),
     stats::qt(level, df)
   )
-  lower = if (identical(alternative, "less")) -Inf else estimate - q * se
-  upper = if (identical(alternative, "greater")) Inf else estimate + q * se
+  lower = if (identical(alternative, "less")) -Inf else estimate - q * se_factor * se
+  upper = if (identical(alternative, "greater")) Inf else estimate + q * se_factor * se
   out = data.table(
     estimate = estimate,
     se = se,
@@ -84,17 +137,40 @@ csdg_learner_pfi_interval = function(values, n_train = NULL, n_test = NULL, leve
     K = k,
     level = level,
     alternative = alternative,
+    se_factor = se_factor,
+    folds = folds,
+    repetitions = k %/% folds,
+    variance = variance,
     se_uncorrected = sqrt(s2 / k),
-    correction_factor = 1 + k * ratio,
+    correction_factor = k * .csdg_corrected_variance(1, n_values = k, folds = folds, ratio = ratio,
+      variance = variance),
     n_train = mean(n_train),
     n_test = mean(n_test)
   )
-  data.table::setattr(out, "note", paste(
-    "Reported descriptively; with K-fold cross-validation the corrected interval is still too lenient, so a",
-    "property that hinges on it is open when the interval includes zero or excludes it by less than the",
-    "smallest relevant difference."
-  ))
+  data.table::setattr(out, "note", if (se_factor == 1) {
+    paste("Reported descriptively; with K-fold cross-validation the corrected interval is still too lenient, so",
+      "csdg_check() doubles its standard error (se_factor = 2) for a property that hinges on it, and triples it for a",
+      "difference between two predictors that predict each other with R^2 of at least .16 (se_factor_dependent = 3).")
+  } else {
+    sprintf(paste("Corrected interval with the standard error multiplied by %s; a property that hinges on it is",
+      "open unless the interval lies beyond the smallest relevant difference."), format(se_factor))
+  })
   out[]
+}
+
+# Variance of the mean in the corrected interval with repeated cross-validation; the default is set here. "k" (the
+# default) keeps the factor 1/K of a single cross-validation, (1/K + n_test/n_train) s^2, because the repetitions
+# reuse the same observations; "bouckaert_frank" credits the r repetitions, (1/(r K) + n_test/n_train) s^2, which is
+# more lenient. With one repetition (r K = K values), both are the variance of Nadeau and Bengio (2003).
+.csdg_repeated_cv_variances = c("k", "bouckaert_frank")
+.csdg_repeated_cv_variance = function() "k"
+
+# The corrected variance of the mean of `n_values` fold values from r = n_values / folds repetitions of `folds`-fold
+# cross-validation; `s2` is the sample variance of all values and `ratio` is n_test / n_train.
+.csdg_corrected_variance = function(s2, n_values, folds, ratio, variance = .csdg_repeated_cv_variance()) {
+  credited = switch(variance, bouckaert_frank = n_values, k = folds,
+    .csdg_stop("Unknown variance `%s` for repeated cross-validation.", variance))
+  (1 / credited + ratio) * s2
 }
 
 .csdg_pfi_fold_values = function(pfi, feature_group, minus = NULL, factor = 1) {
@@ -119,16 +195,21 @@ csdg_learner_pfi_interval = function(values, n_train = NULL, n_test = NULL, leve
     }
     values = values - factor * second$importance
   }
-  list(values = values, n_train = NULL, n_test = first$n_assessment)
+  # Repeated cross-validation: the number of folds per repetition sets the degrees of freedom.
+  repeated = all(c("repetition", "fold") %in% names(first)) && data.table::uniqueN(first$repetition) > 1L
+  list(values = values, n_train = NULL, n_test = first$n_assessment,
+    folds = if (repeated) data.table::uniqueN(first$fold))
 }
 
 #' Monte Carlo error of a difference between two PFI means
 #'
 #' @description
-#' Applies the Monte Carlo rule of Step 4 of the article: an absolute difference between two permutation means is
-#' beyond the error due to random permutation if it exceeds the .975 quantile (for `level = 0.95`) of the t
-#' distribution with R - 1 degrees of freedom times its Monte Carlo standard error, where R is the number of
-#' permutations. This rule screens out permutation noise, not sampling uncertainty.
+#' Applies the requirement of Step 4 of the article that a difference between importance values exceed the Monte
+#' Carlo error of the permutation draws: an absolute difference between two permutation means is beyond the error due
+#' to random permutation if it exceeds the .975 quantile (for `level = 0.95`) of the t distribution with R - 1 degrees
+#' of freedom times its Monte Carlo standard error, where R is the number of permutations. This requirement screens
+#' out permutation noise, not sampling uncertainty. The article's Monte Carlo rule, which sets the number of
+#' permutations, is the argument `mc_precision` of [csdg_check()].
 #'
 #' By default the repetitions of the two feature groups are treated as independent, as in [csdg_fold_pfi()], which
 #' draws the permutations of each feature group with its own seed:

@@ -46,17 +46,11 @@ Claims, scopes, and evidence can also be recorded by hand
 
 ## Installation
 
-Install the current version from GitHub:
-
-``` r
-remotes::install_github("coorsaa/mlr3autoiml", dependencies = TRUE, build_vignettes = TRUE)
-library(mlr3autoiml)
-```
-
-`dependencies = TRUE` also installs the suggested packages that the
-examples and vignettes use, such as xgboost, glmnet, and mlr3learners.
-Released versions are tagged, for example
-`remotes::install_github("coorsaa/mlr3autoiml@v0.3.0", dependencies = TRUE)`.
+To reproduce the article, unpack the code archive and run
+`Rscript setup.R` from the analysis directory. The script installs the
+bundled source package and the study dependencies. For the example
+below, start a new R session and load `mlr3autoiml`, `mlr3`, and
+`mlr3learners`.
 
 ## Quick start
 
@@ -88,51 +82,56 @@ task = simulate_survey(1000L, seed = 3L)
 ```
 
 **Fit and look.** XGBoost and ridge logistic regression are fitted on
-the same five folds as a model without predictors; XGBoost predicts
+the same ten folds as a model without predictors; XGBoost predicts
 better on held-out data, because it represents the interaction. Held-out
-PFI is the increase in held-out log loss when one predictor is permuted.
-Common learners are labeled by their method in all generated text.
+PFI is the increase in held-out log loss when one predictor is permuted,
+here 500 times per predictor and fold: with fewer permutations,
+`csdg_check()` leaves a comparison open while its Monte Carlo standard
+error exceeds one tenth of its doubled standard error (the Monte Carlo
+rule of the article). Common learners are labeled by their method in all
+generated text.
 
 ``` r
 learners = list(
   xgboost = lrn("classif.xgboost", nrounds = 100, eta = 0.1, max_depth = 3, predict_type = "prob"),
   ridge = lrn("classif.cv_glmnet", alpha = 0, nfolds = 5, predict_type = "prob")
 )
-fits = csdg_fit(task, learners, folds = 5, seed = 1)
+fits = csdg_fit(task, learners, folds = 10, seed = 1)
 fits
 #> <CSDGFits> survey: binary classification, 1,000 rows, 12 predictors, outcome low_wellbeing (positive class 1)
-#>   5-fold cross-validation; the same splits for all learners and the model without predictors (seed 1)
+#>   10-fold cross-validation; the same splits for all learners and the model without predictors (seed 1)
 #>   Loss for PFI and improvement: log loss (classif.logloss)
 #>   learner                    classif.logloss      classif.auc      classif.acc
-#>   XGBoost                              0.490            0.824            0.774
-#>   ridge logistic regression            0.549            0.794            0.756
-#>   model without predictors             0.667            0.500            0.619
-imp = csdg_importance(fits, repetitions = 10, seed = 2)
+#>   XGBoost                              0.480            0.830            0.779
+#>   ridge logistic regression            0.551            0.796            0.755
+#>   model without predictors             0.666            0.500            0.619
+imp = csdg_importance(fits, repetitions = 500, batch_size = 500, seed = 2)
 imp
-#> <CSDGImportance> held-out PFI, increase in log loss; 5 folds x 10 permutations
-#> XGBoost: held-out log loss 0.490; model without predictors 0.667
-#>   improvement 0.177; minimum importance (1% of the improvement) 0.0018
+#> <CSDGImportance> held-out PFI, increase in log loss; 10 folds x 500 permutations
+#> XGBoost: held-out log loss 0.480; model without predictors 0.666
+#>   improvement 0.186; minimum importance (1% of the improvement) 0.0019
 #>   predictor    mean PFI   corrected 95% interval   folds in top 2
-#>   fatigue         0.297           [0.229, 0.366]              5/5
-#>   low_mood        0.250           [0.206, 0.294]              5/5
-#>   worry_a        0.0237        [-0.0001, 0.0474]              0/5
-#>   poor_sleep     0.0091        [-0.0108, 0.0290]              0/5
-#>   appetite       0.0063        [-0.0061, 0.0187]              0/5
-#>   worry_b        0.0030        [-0.0045, 0.0105]              0/5
+#>   fatigue         0.296           [0.207, 0.386]            10/10
+#>   low_mood        0.245           [0.209, 0.282]            10/10
+#>   worry_a        0.0237         [0.0106, 0.0367]             0/10
+#>   poor_sleep     0.0140         [0.0040, 0.0240]             0/10
+#>   appetite       0.0099         [0.0037, 0.0162]             0/10
+#>   support        0.0038        [-0.0096, 0.0171]             0/10
 #>   ... 6 more predictors
-#> ridge logistic regression: held-out log loss 0.549; model without predictors 0.667
-#>   improvement 0.118; minimum importance (1% of the improvement) 0.0012
+#> ridge logistic regression: held-out log loss 0.551; model without predictors 0.666
+#>   improvement 0.115; minimum importance (1% of the improvement) 0.0012
 #>   predictor    mean PFI   corrected 95% interval   folds in top 2
-#>   fatigue        0.0963          [0.0669, 0.126]              5/5
-#>   low_mood       0.0849          [0.0458, 0.124]              5/5
-#>   worry_a        0.0067        [-0.0007, 0.0142]              0/5
-#>   poor_sleep     0.0067        [-0.0006, 0.0140]              0/5
-#>   worry_b        0.0065         [0.0000, 0.0129]              0/5
-#>   inactivity     0.0015         [0.0004, 0.0026]              0/5
+#>   fatigue        0.0936          [0.0654, 0.122]            10/10
+#>   low_mood       0.0796         [0.0597, 0.0995]            10/10
+#>   worry_a        0.0063         [0.0005, 0.0121]             0/10
+#>   worry_b        0.0057         [0.0000, 0.0113]             0/10
+#>   poor_sleep     0.0055         [0.0005, 0.0106]             0/10
+#>   inactivity     0.0008        [-0.0024, 0.0040]             0/10
 #>   ... 6 more predictors
 #> Folds in top 2: folds in which the predictor has one of the 2 largest PFI
 #> values (print(x, k = )).
-#> Intervals are reported descriptively. The minimum importance, the default
+#> Intervals are reported descriptively; csdg_check() doubles their standard
+#> errors before it decides a property. The minimum importance, the default
 #> criterion of csdg_check(), is given in log loss units, because PFI values are
 #> not parts of the improvement.
 ```
@@ -149,7 +148,33 @@ claim, `csdg_check()` computes the properties that it requires, and
 `csdg_assess()` applies the decision rule. Whether the data cover what
 the claim names (G0b) cannot be computed, so the researcher judges it,
 here from the codebook; without the judgment, the claim stays
-unresolved.
+unresolved. Each comparison is judged by the corrected resampled
+interval with its standard error doubled, or tripled for two predictors
+that predict each other with R^2 of at least .16 (the interval rule of
+the article); no item predicts `fatigue` or `low_mood` that well, so
+every standard error here is doubled. A comparison of two such
+predictors without a ratio margin of at least 2, as in an order or top-k
+claim, is decided by the ratio criterion (the tie rule of the article):
+it is supported if the first predictor has more than twice the PFI of
+the second and contradicted if the second has more than twice the PFI of
+the first, each by the criterion of a relies-mainly claim, and open
+otherwise. Each comparison table of the check reports the holding factor
+of a decided comparison (column `holding_factor`), the largest factor of
+the standard error at which its status holds; the defaults are
+calibrated for comparisons of two such predictors up to about 1,000
+cases, so when such a comparison decides a claim with more rows, the
+check prints a one-line note with its holding factor. The same note
+appears at the end of the assessment. If the holding factor falls below
+the factor needed in a comparable simulation, treat the comparison as
+open. When no simulation is comparable, report that the comparison falls
+outside the calibrated range (Supplement C of the article). The analyst
+makes this decision when reporting the result. For a learner with an L1
+or elastic-net penalty, which can keep one of two correlated predictors
+and drop the other, `csdg_check()` applies the default for a sparse
+learner, `dependence_scope = "all"`, with a message: a comparison of two
+predictors with R^2 of at least .16 is then open in every claim type.
+For a pipeline with a predictor selection estimated on the training
+data, the analyst sets `csdg_check(..., dependence_scope = "all")`.
 
 ``` r
 claim = claim_relies_mainly(imp, k = 2, factor = 2, learners = "xgboost")
@@ -158,56 +183,64 @@ chk = csdg_check(claim, imp, judgments = g0b)
 chk
 #> <CSDG check> XGBoost relies mainly on fatigue and low_mood.
 #> Criteria (defaults, see ?csdg_check): minimum importance 1% of the improvement;
-#> at least 5 of 5 folds; Monte Carlo rule; corrected 95% interval must clear the
-#> smallest relevant difference.
-#> gate  check               status        observation
-#> G0a   specification       supported     Generated from the analysis: quantity,
-#>                                         model, procedure, data, meaning (model
-#>                                         description), and use.
-#> G0b   measurement         supported     Judged by the researcher: Items and
-#>                                         outcome coded as in the codebook; no
-#>                                         missing values.
-#> G1    performance         context       Held-out log loss 0.490 versus 0.667
-#>                                         for the model without predictors
-#>                                         (improvement 0.177, a reduction by
-#>                                         27%); 5 of 5 folds improve.
-#> G2    dependence          context       R^2 on the other 11 predictors: fatigue
-#>                                         .01 and low_mood .01; no named
-#>                                         predictor reaches .50.
-#> G2    content             supported     fatigue 0.297 and low_mood 0.250 versus
-#>                                         0.0237 for worry_a, the largest other
-#>                                         predictor (12.6 and 10.6 times); margin
-#>                                         (PFI minus 2 x PFI of worry_a) 0.250
-#>                                         [0.209, 0.292] and 0.203 [0.113,
-#>                                         0.293]; weakest of the 20 comparisons
-#>                                         with other predictors: low_mood minus 2
-#>                                         x worry_a, 0.203 [0.113, 0.293].
-#>                                         Against the largest other predictor of
-#>                                         each fold, which can differ between
-#>                                         folds: 0.249 [0.208, 0.291] and 0.202
-#>                                         [0.112, 0.292].
-#> G2    minimum importance  supported     fatigue 0.297 and low_mood 0.250 versus
-#>                                         the minimum importance 0.0018 (1% of
-#>                                         the improvement of 0.177, from 0.667 to
-#>                                         0.490).
-#> G2    procedure           supported     Held-out marginal PFI with log loss, 10
-#>                                         permutations per fold in 5 folds, as
-#>                                         the scope names. No grouped or
-#>                                         conditional comparison was requested.
-#> G5    stability           supported     Selected anew in each fold: 5 of 5
-#>                                         folds reproduce the result (cutoff 1: 0
-#>                                         of 5; cutoff 3: 2 of 5).
-#> G6a   other learner       context       ridge logistic regression: the result
-#>                                         also holds (fatigue 0.0963 and low_mood
-#>                                         0.0849 versus 0.0067 for worry_a).
+#> at least 9 of 10 folds; differences beyond Monte Carlo error; Monte Carlo rule;
+#> corrected 95% interval with doubled (tripled for dependent pairs) standard
+#> error must clear the smallest relevant difference.
+#> gate  check                 status        observation
+#> G0a   specification         supported     Generated from the analysis:
+#>                                           quantity, model, procedure, data,
+#>                                           meaning (model description), and use.
+#> G0b   measurement           supported     Judged by the researcher: Items and
+#>                                           outcome coded as in the codebook; no
+#>                                           missing values.
+#> G1    performance           context       Held-out log loss 0.480 versus 0.666
+#>                                           for the model without predictors
+#>                                           (improvement 0.186, a reduction by
+#>                                           28%); 10 of 10 folds improve.
+#> G2    extrapolation screen  context       R^2 on the other 11 predictors:
+#>                                           fatigue .01 and low_mood .01; no
+#>                                           named predictor reaches .50.
+#> G2    content               supported     fatigue 0.296 and low_mood 0.245
+#>                                           versus 0.0237 for worry_a, the
+#>                                           largest other predictor (12.5 and
+#>                                           10.4 times); margin (PFI minus 2 x
+#>                                           PFI of worry_a) 0.249 [0.0638, 0.434]
+#>                                           and 0.198 [0.0886, 0.308]; weakest of
+#>                                           the 20 comparisons with other
+#>                                           predictors: fatigue minus 2 x
+#>                                           worry_a, 0.249 [0.0638, 0.434].
+#>                                           Against the largest other predictor
+#>                                           of each fold, which can differ
+#>                                           between folds: 0.245 [0.0604, 0.429]
+#>                                           and 0.194 [0.0915, 0.297]. Corrected
+#>                                           95% intervals, with the standard
+#>                                           errors doubled; weakest comparison:
+#>                                           standard error doubled to 0.082,
+#>                                           Monte Carlo standard error 0.0010.
+#> G2    minimum importance    supported     fatigue 0.296 and low_mood 0.245
+#>                                           versus the minimum importance 0.0019
+#>                                           (1% of the improvement of 0.186, from
+#>                                           0.666 to 0.480).
+#> G2    procedure             supported     Held-out marginal PFI with log loss,
+#>                                           500 permutations per fold in 10
+#>                                           folds, as the scope names. No grouped
+#>                                           or conditional comparison was
+#>                                           requested.
+#> G5    stability             supported     Selected anew in each fold: 10 of 10
+#>                                           folds reproduce the result (cutoff 1:
+#>                                           1 of 10; cutoff 3: 2 of 10).
+#> G6a   other learner         context       ridge logistic regression: the result
+#>                                           also holds (fatigue 0.0936 and
+#>                                           low_mood 0.0796 versus 0.0063 for
+#>                                           worry_a).
 csdg_assess(chk)
 #> <CSDG assessment> XGBoost relies mainly on fatigue and low_mood.
 #>   Met (exploratory)
 #>   Specification (G0a) supported | Measurement and data (G0b) supported |
 #>   Content (G2) supported | Minimum importance (G2) supported | Procedure (G2)
 #>   supported | Stability (G5) supported
-#>   On average, fatigue and low_mood have 12.6 and 10.6 times the PFI of the
-#>   largest other predictor, worry_a; the result recurs in 5 of 5 folds. The
+#>   On average, fatigue and low_mood have 12.5 and 10.4 times the PFI of the
+#>   largest other predictor, worry_a; the result recurs in 10 of 10 folds. The
 #>   claim was formulated after the explanation was inspected; it is established
 #>   only after a test on new data (csdg_confirm()).
 #>   Decision options: retain
@@ -217,6 +250,36 @@ The claim was formulated after the explanation was inspected, so its
 assessment is exploratory; `csdg_confirm(chk, new_task)` fits the same
 learners to new data and applies the claim with the same criteria.
 
+## Using PFI from xplainfi
+
+If you already computed marginal PFI with xplainfi, pass the completed
+object to `as_csdg_importance()`. It reuses the fitted models and checks
+the loss for every permutation against the stored test predictions. It
+fits a model without predictors on the same folds to measure the
+improvement in prediction. Load xplainfi before creating the mlr3 task
+so that pipeline operators recognize all column roles.
+
+``` r
+library(mlr3)
+library(xplainfi)
+library(mlr3autoiml)
+
+set.seed(1)
+task = as_task_regr(mtcars[, c("mpg", "wt", "hp", "qsec")], target = "mpg")
+pfi = PFI$new(task, lrn("regr.rpart"), measure = msr("regr.mse"),
+  resampling = rsmp("cv", folds = 3L), n_repeats = 20L)
+pfi$compute()
+imp = as_csdg_importance(pfi)
+csdg_assess(csdg_check(claim_top_k(imp, k = 1L), imp))
+```
+
+Use loss differences for all individual predictors and at least two
+permutations per predictor and fold. Fold means alone cannot show how
+much the estimates vary across permutations. For grouped or conditional
+PFI, start a fresh run with `csdg_importance(imp$fits, ...)`. For
+confirmation on new data, import a second xplainfi result and pass it to
+`csdg_confirm()`.
+
 ## Learn more
 
 - **[From an explanation to a checked
@@ -224,10 +287,8 @@ learners to new data and applies the claim with the same criteria.
   (`vignette("exploratory_workflow", package = "mlr3autoiml")`) works
   through the five steps with the simulated survey on ten folds: a claim
   that is met, a claim about the two wordings of the worry item, which
-  is unresolved with marginal PFI and not met once conditional PFI shows
-  that neither wording adds information beyond the other (the procedure
-  property, G2, is contradicted), a direction, the test on new data, and
-  the claim log.
+  stays unresolved with marginal and with conditional PFI, a direction,
+  the test on new data, and the claim log.
 - **[The numerical example of the
   article](https://stefancoors.de/mlr3autoiml/articles/claim_scoped_diagnostic_gates.html)**
   (`vignette("claim_scoped_diagnostic_gates", package = "mlr3autoiml")`)
@@ -240,48 +301,33 @@ learners to new data and applies the claim with the same criteria.
 - `csdg_claim_record_template()` returns the blank claim record of the
   article as a table to fill in, and `supported()`, `contradicted()`,
   and `open_status()` return the three property statuses.
-- Labels of versions before 0.1.6 still work with a deprecation warning;
-  see [the migration
-  note](https://github.com/coorsaa/mlr3autoiml/blob/main/inst/MIGRATION_0_1_6.md)
-  and [the
-  changelog](https://stefancoors.de/mlr3autoiml/news/index.html).
 
 ## Diagnostics in an mlr3 workflow
 
-`csdg_audit()` derives the gate plan and computes the diagnostics of an
-mlr3 learner: held-out performance, dependence and support, calibration,
-decision curves, cross-validated local fidelity, stability of held-out
-PFI, comparisons with similarly accurate models, leave-one-setting-out
-refits, and subgroup results. `csdg_report_card()` lists the gates with
-the status of each required property, and `csdg_claim_report()` applies
-the decision rule to the audit and to evidence records that the
-researcher supplies. A numerical criterion needs a source and a
-rationale; without them, the property remains open. By default,
-`csdg_export()` omits fitted models and observation-level predictions;
-review the generated bundle before sharing it.
+`csdg_audit()` applies the criteria that the user supplies in
+`csdg_config()`; for example, it judges the stability of held-out PFI
+(G5) by the median pairwise top-k Jaccard agreement across resampling
+iterations against a cutoff that the user sets. The default criteria of
+the article are those of `csdg_check()` and `csdg_assess()`, and new
+analyses start from the analysis-first interface of the quick start
+above. `csdg_audit()` derives the gate plan and computes the diagnostics
+of an mlr3 learner: held-out performance, dependence and support,
+calibration, decision curves, cross-validated local fidelity, stability
+of held-out PFI, comparisons with similarly accurate models,
+leave-one-setting-out refits, and subgroup results. `csdg_report_card()`
+lists the gates with the status of each required property, and
+`csdg_claim_report()` applies the decision rule to the audit and to
+evidence records that the researcher supplies. A numerical criterion
+needs a source and a rationale; without them, the property remains open.
+By default, `csdg_export()` omits fitted models and observation-level
+predictions; review the generated bundle before sharing it.
 
 ## The accompanying article
 
 The package accompanies the article *Which Conclusions Does an
 Explanation Support? Claim-Scoped Diagnostic Gates for Interpretable
 Machine Learning in Psychology* by Stefan Coors, Clara S. Vetter, Jonas
-Hauck, Bernd Bischl, and Sven Hilbert (manuscript submitted for
-publication). Version 0.3.0 implements the workflow as described in
-the article; earlier versions produced its analyses. The scripts of its
-two empirical applications are in the [analysis
+Hauck, Bernd Bischl, and Sven Hilbert. The scripts for both empirical
+applications are in the [analysis
 repository](https://github.com/coorsaa/csdg-analysis). To cite the
 package, use `citation("mlr3autoiml")`.
-
-## Legacy AutoIML workflow
-
-The earlier `AutoIML` interface remains available for compatibility. Its
-gate identifiers and pass/warn/fail/skip labels are separate from the
-CSDG gate registry and vocabulary. Its examples and gate overview are in
-[the legacy AutoIML
-article](https://stefancoors.de/mlr3autoiml/articles/legacy_autoiml.html)
-(`vignette("legacy_autoiml", package = "mlr3autoiml")`); new analyses
-start from the CSDG interface above.
-
-## License
-
-LGPL-3.

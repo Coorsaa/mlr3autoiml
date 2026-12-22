@@ -20,8 +20,6 @@
 #' @param claim A `CSDGClaim`, the revised claim.
 #' @param coordinate_relations A uniquely named character vector with one of `"same"`, `"narrower"`, `"broader"`, or
 #'   `"incomparable"` for each scope element (`quantity`, `model`, `procedure`, `data`, `meaning`, `use`).
-#'   The legacy names (`target`, `model_scope`, `explanation_design`, `analytic_distribution`, `semantics`,
-#'   `scientific_use`) and the value `"alternative_or_incomparable"` are accepted with a deprecation warning.
 #' @param rationale A nonempty explanation of the declared scope relations.
 #' @param proposition_relation Whether the revised claim follows from its predecessor: `"unchecked"`, `"same"`,
 #'   `"logical_weakening"` (the predecessor implies the revised claim under the stated assumptions),
@@ -32,14 +30,11 @@
 #'   `"change_of_question"`.
 #'   A weakening requires `proposition_relation = "logical_weakening"`; a restriction without entailment requires a
 #'   narrower scope and cannot be declared the same claim or a weakening; a change of question cannot be declared the
-#'   same claim or a weakening. The legacy values `"context_restriction"` and `"scope_restriction"` (both now
-#'   `"restriction_without_entailment"`) and `"estimand_change"` (now `"change_of_question"`) are accepted with a
-#'   deprecation warning.
+#'   same claim or a weakening.
 #'
 #' @return A `CSDGClaimRelation` list with `relation` (from the comparison of the claims), `scope_relation`
 #'   (implied by the scope elements), the claim statements, the declarations, and the table `scope` with columns
-#'   `element`, `parent_value`, `claim_value`, and `relation`. `context_relation` and `coordinates` (with legacy
-#'   element names) are kept for compatibility.
+#'   `element`, `parent_value`, `claim_value`, and `relation`.
 #'   `semantic_status` is `"unchecked"` or `"declared_not_verified"`; it is not an assessment.
 #' @examples
 #' both = csdg_claim(
@@ -86,11 +81,9 @@ csdg_claim_relation = function(
   )
   assert_string(rationale, min.chars = 1L, .var.name = "rationale")
   assert_string(proposition_relation, min.chars = 1L, .var.name = "proposition_relation")
-  proposition_relation = .csdg_map_legacy(proposition_relation, .csdg_legacy_relations, "Claim relation")
   assert_choice(proposition_relation, .csdg_proposition_relations, .var.name = "proposition_relation")
   assert_string(proposition_rationale, min.chars = 1L, null.ok = TRUE, .var.name = "proposition_rationale")
   assert_string(revision_kind, min.chars = 1L, .var.name = "revision_kind")
-  revision_kind = .csdg_map_legacy(revision_kind, .csdg_legacy_revision_kinds, "Revision kind")
   assert_choice(revision_kind, .csdg_revision_kinds, .var.name = "revision_kind")
   if (proposition_relation != "unchecked" && is.null(proposition_rationale)) {
     .csdg_stop("A declared comparison of the claims requires `proposition_rationale` and its assumptions.")
@@ -110,16 +103,6 @@ csdg_claim_relation = function(
     ))
   }
   element_names = names(coordinate_relations)
-  if (!is.null(element_names)) {
-    legacy_names = element_names %in% names(.csdg_legacy_coordinates)
-    if (any(legacy_names)) {
-      for (name in element_names[legacy_names]) {
-        .csdg_deprecate(name, .csdg_legacy_coordinates[[name]], "Scope element name")
-      }
-      element_names[legacy_names] = unname(.csdg_legacy_coordinates[element_names[legacy_names]])
-      names(coordinate_relations) = element_names
-    }
-  }
   if (is.null(element_names) || anyDuplicated(element_names) ||
       !setequal(element_names, .csdg_scope_elements)) {
     .csdg_stop(
@@ -128,7 +111,6 @@ csdg_claim_relation = function(
     )
   }
   coordinate_relations = coordinate_relations[.csdg_scope_elements]
-  coordinate_relations[] = .csdg_map_legacy(unname(coordinate_relations), .csdg_legacy_relations, "Scope relation")
   assert_subset(
     unname(coordinate_relations),
     .csdg_scope_relations,
@@ -159,7 +141,7 @@ csdg_claim_relation = function(
   )
 
   element_value = function(x, element) {
-    value = if (identical(element, "meaning")) .csdg_claim_meaning(x) else x[[.csdg_scope_fields[[element]]]]
+    value = x$scope[[element]]
     paste(value %||% NA_character_, collapse = " | ")
   }
   scope = data.table(
@@ -168,21 +150,12 @@ csdg_claim_relation = function(
     claim_value = vapply(.csdg_scope_elements, element_value, character(1L), x = claim),
     relation = unname(coordinate_relations)
   )
-  legacy_order = match(.csdg_claim_coordinates, names(.csdg_legacy_coordinates))
-  coordinates = data.table(
-    coordinate = .csdg_claim_coordinates,
-    parent_value = scope$parent_value[match(.csdg_legacy_coordinates[legacy_order], scope$element)],
-    claim_value = scope$claim_value[match(.csdg_legacy_coordinates[legacy_order], scope$element)],
-    relation = scope$relation[match(.csdg_legacy_coordinates[legacy_order], scope$element)]
-  )
-
   structure(
     list(
       parent_claim_id = parent$id,
       claim_id = claim$id,
       relation = overall_relation,
       scope_relation = scope_relation,
-      context_relation = scope_relation,
       proposition_relation = proposition_relation,
       proposition_rationale = proposition_rationale,
       parent_statement = parent$statement,
@@ -190,7 +163,6 @@ csdg_claim_relation = function(
       revision_kind = revision_kind,
       semantic_status = if (proposition_relation == "unchecked") "unchecked" else "declared_not_verified",
       scope = scope,
-      coordinates = coordinates,
       rationale = rationale
     ),
     class = c("CSDGClaimRelation", "list")

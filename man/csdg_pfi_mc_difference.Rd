@@ -35,10 +35,12 @@ A \code{data.table} with \code{estimate}, \code{se}, \code{df}, \code{threshold}
 also \code{iteration}, \code{first}, and \code{second}.
 }
 \description{
-Applies the Monte Carlo rule of Step 4 of the article: an absolute difference between two permutation means is
-beyond the error due to random permutation if it exceeds the .975 quantile (for \code{level = 0.95}) of the t
-distribution with R - 1 degrees of freedom times its Monte Carlo standard error, where R is the number of
-permutations. This rule screens out permutation noise, not sampling uncertainty.
+Applies the requirement of Step 4 of the article that a difference between importance values exceed the Monte
+Carlo error of the permutation draws: an absolute difference between two permutation means is beyond the error due
+to random permutation if it exceeds the .975 quantile (for \code{level = 0.95}) of the t distribution with R - 1 degrees
+of freedom times its Monte Carlo standard error, where R is the number of permutations. This requirement screens
+out permutation noise, not sampling uncertainty. The article's Monte Carlo rule, which sets the number of
+permutations, is the argument \code{mc_precision} of \code{\link[=csdg_check]{csdg_check()}}.
 
 By default the repetitions of the two feature groups are treated as independent, as in \code{\link[=csdg_fold_pfi]{csdg_fold_pfi()}}, which
 draws the permutations of each feature group with its own seed:

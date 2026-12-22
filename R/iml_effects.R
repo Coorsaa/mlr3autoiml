@@ -1,31 +1,3 @@
-# FILE: R/iml_effects.R
-
-#' @title Model-Agnostic Effect and Attribution Computations
-#'
-#' @description
-#' Internal, model-agnostic effect and attribution computations for Gate 2.
-#'
-#' These helpers are intentionally lightweight and rely on:
-#' \itemize{
-#'   \item mlr3 learners for prediction
-#'   \item data.table for efficient data manipulation
-#' }
-#'
-#' Where feasible, the numerical definitions follow the reference implementation in
-#' the
-#' 'iml' package (Christoph Molnar et al.), notably:
-#' \itemize{
-#'   \item PDP/ICE via intervention-style predictions on a feature grid
-#'   \item ALE via accumulated local differences over quantile-based intervals and
-#'         centering by the data-weighted average (Apley & Zhu style)
-#' }
-#'
-#' @name iml_effects
-#' @keywords internal
-NULL
-
-# ---- type casting helpers -------------------------------------------------
-
 .autoiml_cast_like_feature = function(value, ftype, levels = NULL) {
   # Cast a scalar or vector `value` to a type compatible with an mlr3 Task column.
   if (is.null(ftype) || is.na(ftype)) {
@@ -70,8 +42,6 @@ NULL
   dt[[feature]] = .autoiml_cast_like_feature(value, ftype, levels = levs)
   dt
 }
-
-# ---- grids (mirrors iml::get.grid.1D semantics) ---------------------------
 
 .autoiml_grid_1d_iml = function(
   x,
@@ -133,8 +103,6 @@ NULL
   g = g[is.finite(as.numeric(g))]
   g
 }
-
-# ---- PDP / ICE ------------------------------------------------------------
 
 .autoiml_pdp_ice_1d = function(
   task,
@@ -264,8 +232,6 @@ NULL
   )
 }
 
-# ---- ALE (1D; mirrors iml::calculate.ale.num) -----------------------------
-
 .autoiml_ale_1d_iml = function(
   task,
   model,
@@ -393,8 +359,6 @@ NULL
 
   data.table::rbindlist(out_list, fill = TRUE)
 }
-
-# ---- 2D ALE (interaction surface) -----------------------------------------
 
 .autoiml_center_ale_2d = function(delta_mat, n_mat) {
   B1 = nrow(delta_mat)

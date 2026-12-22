@@ -10,17 +10,34 @@
 #' The report names each decisive property by its check and gate, for example "Content (G2)" or "Procedure (G2)";
 #' for a claim that is not met or unresolved, it adds the other open properties and, where the results suggest one,
 #' the closest claim that the averages satisfy (exploratory, to be checked before it is reported).
+#' The top-k claim on the predictors of a relies-mainly claim is not suggested if a comparison that keeps the content
+#' from being supported lies within a pair of predictors with pairwise \eqn{R^2} of at least `dependence_r2` and the
+#' tie rule decides that comparison the same way for the top-k claim (by the same ratio comparison for a claimed factor
+#' of at most 2, or as open under the scope `"all"` or with `tie_decision = "open"`; see [csdg_check()]).
+#' If the content is open because a difference is negligible (its whole interval lies within the smallest relevant
+#' difference of zero), the options include the equivalence claim, a new claim whose criterion is that the interval
+#' lies within that margin.
 #'
 #' G0b (measurement and data) is open until the researcher judges it with [csdg_judge()]; if it is the only open
 #' property, the report says that the computed properties are supported.
+#'
+#' If the check holds a note on the calibrated range (`details$range_note`) or a note on predictors entered as
+#' categories (`details$category_note`; see [csdg_check()] for both), the report ends with it, so that the printed
+#' assessment and the exported one ([csdg_export_assessment()]) carry it; with both, the note on the calibrated range
+#' comes first.
+#' The range note refers the analyst to the simulations in Supplement C of the article.
+#' The note on predictors entered as categories flags a deciding comparison of two such predictors
+#' whose pairwise \eqn{R^2} lies below the cutoff.
+#' Neither note changes a status.
 #'
 #' @param x A [csdg_check()] result.
 #' @param note Optional note stored with the assessment.
 #'
 #' @return A `CSDGAssessment` list with `claim`, `check`, `assessment` (`"met"`, `"not_met"`, or `"unresolved"`),
 #'   `label` (for example `"met (exploratory)"`), `decisive` (the contradicted required rows if any, otherwise the
-#'   open ones), `also_open`, `hints`, `decision_options`, `report` (a few sentences), `adjudication` (the
-#'   [csdg_adjudicate_claim()] result), and `note`.
+#'   open ones), `also_open`, `hints`, `decision_options`, `report` (a few sentences, ending with the notes of the
+#'   check if it has them), `range_note` (the note on the calibrated range, or `NULL`), `category_note` (the note on
+#'   predictors entered as categories, or `NULL`), `adjudication` (the [csdg_adjudicate_claim()] result), and `note`.
 #'   `as.data.table()` returns one row for reports.
 #'   Each call is added to the claim log ([csdg_claim_log()]).
 #' @seealso [csdg_check()], [csdg_confirm()], [csdg_export_assessment()]
@@ -73,6 +90,8 @@ csdg_assess = function(x, note = NULL) {
       decision_options = adjudication$decision_options,
       report = report$report,
       report_body = report$body,
+      range_note = x$details$range_note,
+      category_note = x$details$category_note,
       adjudication = adjudication,
       note = note
     ),
@@ -139,10 +158,15 @@ csdg_assess = function(x, note = NULL) {
       paste("The claim was formulated after the explanation was inspected; it is established only after a test on",
         "new data (csdg_confirm()).")
     },
-    not_met = paste("Revise the claim to what the evidence supports, or withhold it; where the claim matters,",
-      "report it as not met."),
-    unresolved = paste("Withhold the claim or supply the missing evidence, for example new data; where the claim",
-      "matters, report it as unresolved.")
+    not_met = if (.csdg_coverage_only(x, decisive)) {
+      paste("Measurement and data (G0b) are contradicted by the coverage rule for constructs, a conservative rule:",
+        "the claim is not met without being shown false. Withhold it or revise it to the measured variables; where",
+        "the claim matters, report it as not met.")
+    } else {
+      paste("The evidence contradicts the claim: revise it to what the evidence supports, or withhold it;",
+        "where the claim matters, report it as not met.")
+    },
+    unresolved = .csdg_unresolved_text(x, decisive)
   )
   open_text = if (nrow(also_open)) {
     sprintf(" Also open: %s.", .csdg_and(unique(vapply(seq_len(nrow(also_open)), function(i) {
@@ -152,9 +176,82 @@ csdg_assess = function(x, note = NULL) {
     ""
   }
   reason = .csdg_report_reason(x, assessment, decisive)
-  body = sprintf("%s.%s %s", .csdg_sentence(reason), open_text, next_text)
-  list(report = sprintf("%s %s: %s.%s %s", x$claim$statement, .csdg_sentence(label), reason, open_text, next_text),
-    body = body)
+  # The notes of the check (see ?csdg_check) close the report, the note on the calibrated range first and then the note
+  # on predictors entered as categories, so that a printed or exported assessment carries them.
+  notes_text = paste(c("", x$details$range_note, x$details$category_note), collapse = " ")
+  body = sprintf("%s.%s %s%s", .csdg_sentence(reason), open_text, next_text, notes_text)
+  list(report = sprintf("%s %s: %s.%s %s%s", x$claim$statement, .csdg_sentence(label), reason, open_text, next_text,
+    notes_text), body = body)
+}
+
+# The comparisons of the decisive content and procedure rows that the tie rule leaves open (reason "dependent_pair").
+.csdg_tie_open_rows = function(x, decisive) {
+  rows = list()
+  for (i in seq_len(nrow(decisive))) {
+    row = decisive[i]
+    learner = if (is.na(row$learner)) x$claim$covered else row$learner
+    for (l in learner) {
+      tab = switch(row$check,
+        content = x$details$content[[l]]$comparisons %||% x$details$content[[l]]$margins,
+        procedure = x$details$procedure[[l]]$comparisons,
+        NULL)
+      if (!is.null(tab) && nrow(tab) && "reason" %in% names(tab)) {
+        hit = tab[tab$reason %in% "dependent_pair"]
+        rows[[length(rows) + 1L]] = data.table(predictor = hit$predictor, versus = hit$versus,
+          ratio_mc = if (is.null(hit$ratio_mc)) rep(FALSE, nrow(hit)) else hit$ratio_mc %in% TRUE)
+      }
+    }
+  }
+  unique(rbindlist(rows))
+}
+
+# The next step for an unresolved claim. New data are suggested unconditionally only if no decisive comparison is
+# open under the tie rule: with the ratio criterion, new data settle such a comparison only if one predictor has at
+# least twice the other's importance; under the scope "all" or with tie_decision = "open", they do not settle it.
+.csdg_unresolved_text = function(x, decisive) {
+  tie = .csdg_tie_open_rows(x, decisive)
+  if (!nrow(tie)) {
+    return(paste("Withhold the claim or supply the missing evidence, for example new data; where the claim matters,",
+      "report it as unresolved."))
+  }
+  # Comparisons that only the Monte Carlo rule keeps open under the ratio criterion: more permutations can decide them.
+  if (all(tie$ratio_mc)) {
+    return(sprintf(paste("Withhold the claim or supply the missing evidence: PFI with %d permutations per fold can",
+      "decide the ratio comparison of the tie rule that the Monte Carlo rule keeps open. Where the claim matters,",
+      "report it as unresolved."), x$criteria$mc_repetitions %||% 500L))
+  }
+  data_text = if (.csdg_tie_ratio_applies(x$criteria)) {
+    sprintf(paste("new data settle a comparison open under the tie rule only if one of its two predictors has at least",
+      "%s the other's importance"), if (isTRUE(all.equal(x$criteria$tie_ratio %||% .csdg_tie_ratio, 2))) "twice" else
+      sprintf("%s times", format(x$criteria$tie_ratio)))
+  } else {
+    "a comparison open under the tie rule stays open with any new data"
+  }
+  sprintf(paste("Withhold the claim or supply the missing evidence: %s, and a claim about the pair (grouped PFI) or",
+    "about a fitted model does not need the comparison. Where the claim matters, report it as unresolved."), data_text)
+}
+
+# TRUE if the claim names constructs and is not met only because measurement and data (G0b) are contradicted, which
+# for a construct is the coverage rule (a conservative rule).
+.csdg_coverage_only = function(x, decisive) {
+  identical(x$claim$refers_to, "constructs") && nrow(decisive) > 0L && all(decisive$gate == "G0b")
+}
+
+# TRUE if a comparison that keeps the content of a relies-mainly claim from being supported lies within a correlated
+# pair (pairwise R^2 of at least `dependence_r2`) and the tie rule decides the comparison of the top-k claim on that
+# pair the same way (PFI; scopes "no_ratio" and "all"): by the same ratio comparison, for a claimed factor of at most 2
+# under the ratio criterion, or as open, under the scope "all" or with tie_decision = "open". The top-k claim on the
+# same predictors would then fail on that comparison as well.
+.csdg_top_k_tied = function(x, content) {
+  tab = content$comparisons
+  criteria = x$criteria
+  if (is.null(tab) || !nrow(tab) || is.null(tab$pair_r2) || .csdg_is_loco(x$source)) return(FALSE)
+  if (!.csdg_tie_rule_scope(criteria$dependence_scope %||% "none", 1)) return(FALSE)
+  if (.csdg_tie_ratio_applies(criteria) && x$claim$factor > (criteria$tie_ratio %||% .csdg_tie_ratio) + 1e-12) {
+    return(FALSE)
+  }
+  cutoff = criteria$dependence_r2 %||% 0.16
+  any(tab$status != "supported" & !is.na(tab$pair_r2) & tab$pair_r2 >= cutoff - 1e-12)
 }
 
 # Constructive options for a claim that is not met or unresolved, built from the computed results.
@@ -174,8 +271,10 @@ csdg_assess = function(x, note = NULL) {
       hints = c(hints, sprintf("on average, %s %s %s times the %s of the largest other predictor (claimed: %s)",
         .csdg_and(lab(S)), if (k == 1L) "has" else "have at least", .csdg_ratio(min(content$ratios)),
         toupper(x$source$quantity %||% "pfi"), format(claim$factor)))
-      # The top k hold on average if each named predictor exceeds the other predictor with the largest average.
-      if (!is.null(P) && all(content$averages[S] > content$averages[[content$largest_other]])) {
+      # The top k hold on average if each named predictor exceeds the other predictor with the largest average. The
+      # top-k claim is not suggested if it would fail on the same comparison of a correlated pair (.csdg_top_k_tied()).
+      if (!is.null(P) && all(content$averages[S] > content$averages[[content$largest_other]]) &&
+        !.csdg_top_k_tied(x, content)) {
         folds = sum(vapply(seq_len(nrow(P)), function(i) .csdg_fold_ranking(P[i, ], S, 1, "top_k")$holds,
           logical(1L)))
         wording = if (k == 1L) sprintf("relies most on %s", lab(S)) else sprintf("the %s predictors it relies on most",
@@ -200,6 +299,49 @@ csdg_assess = function(x, note = NULL) {
       hints = c(hints, sprintf(paste("'%s at the %s than at the %s percentile' (claim_direction(monotone = FALSE))",
         "holds in %d of %d folds"), if (identical(claim$direction, "rise")) "higher" else "lower",
         .csdg_ordinal(claim$probs[[2L]]), .csdg_ordinal(claim$probs[[1L]]), n_change, st$K))
+    }
+  }
+  if (any(checks == "content")) {
+    # A negligible difference (the interval lies within the smallest relevant difference of zero) suggests the
+    # equivalence claim, a new claim whose criterion is that the interval lies within that margin.
+    for (learner in intersect(claim$covered, decisive$learner[decisive$check == "content"])) {
+      m = x$details$content[[learner]]$margins
+      if (is.null(m) || !"reason" %in% names(m) || !any(m$reason == "negligible")) next
+      view = list(label = unname(claim$labels_learner[learner]) %||% learner,
+        q = toupper(x$source$quantity %||% "pfi"))
+      claims = .csdg_equivalence_claims(claim, view, m)
+      margin = if (identical(claim$kind, "direction")) "the minimum change" else "the smallest relevant difference"
+      for (text in unique(claims[!is.na(claims)])) {
+        hints = c(hints, sprintf(paste("the difference is negligible, so \"%s\" is a new claim whose criterion is",
+          "that the interval lies within %s of zero (equivalence)"), text, margin))
+      }
+    }
+  }
+  if (any(checks == "content")) {
+    # Tie rule (D1b): a claim about the pair, with grouped PFI, or about a fitted model.
+    for (learner in intersect(claim$covered, decisive$learner[decisive$check == "content"])) {
+      cmp = x$details$content[[learner]]$comparisons
+      if (is.null(cmp) || !"reason" %in% names(cmp)) next
+      pairs = unique(cmp[cmp$reason == "dependent_pair", c("predictor", "versus"), with = FALSE])
+      ratio = .csdg_tie_ratio_applies(x$criteria)
+      factor = max(x$criteria[["se_factor"]] %||% 1, x$criteria[["se_factor_dependent"]] %||% 1)
+      # A relies-mainly claim with a factor below 2 is decided like a comparison without a ratio margin.
+      subject = if (identical(claim$kind, "relies_mainly") && !isTRUE(all.equal(claim$factor, 1))) {
+        "their comparison"
+      } else {
+        "their order"
+      }
+      for (i in seq_len(nrow(pairs))) {
+        members = c(pairs$predictor[[i]], pairs$versus[[i]])
+        hints = c(hints, sprintf(paste("the comparison of %s and %s is open under the tie rule: %s; a claim about the",
+          "pair, with grouped PFI (csdg_importance(imp, groups = list(%s = c(\"%s\", \"%s\")))), or about a fitted",
+          "model does not need the comparison"), lab(members[[1L]]), lab(members[[2L]]), if (ratio) {
+            sprintf(paste("%s is decided only by a twofold margin (ratio criterion, standard error %s), so new data",
+              "settle it only if one has at least twice the other's PFI"), subject, .csdg_factor_phrase(factor))
+          } else {
+            "it is open whatever its interval shows, also with new data"
+          }, paste(members, collapse = "_"), members[[1L]], members[[2L]]))
+      }
     }
   }
   if (any(checks == "procedure") && !isTRUE(claim$marginal_only)) {
@@ -233,6 +375,9 @@ csdg_assess = function(x, note = NULL) {
     })
   }
   if (!length(hints)) return(character())
+  if (!is.null(x$source$imported_from)) {
+    hints = gsub("csdg_importance(imp,", "csdg_importance(imp$fits,", hints, fixed = TRUE)
+  }
   sprintf("Options on these results (exploratory; check before reporting): %s.", paste(hints, collapse = "; "))
 }
 
@@ -243,6 +388,7 @@ format.CSDGAssessment = function(x, width = getOption("width", 80L), ...) {
   statuses = paste(vapply(seq_len(nrow(required)), function(i) {
     sprintf("%s %s", .csdg_row_label(x, required[i]), required$status[[i]])
   }, character(1L)), collapse = " | ")
+  factor_line = .csdg_dependent_factor_line(x$check)
   c(
     .csdg_wrap(sprintf("<CSDG assessment> %s", x$claim$statement), width = width),
     paste0("  ", .csdg_sentence(x$label)),
@@ -253,6 +399,7 @@ format.CSDGAssessment = function(x, width = getOption("width", 80L), ...) {
     },
     .csdg_wrap(statuses, indent = 2L, width = width),
     .csdg_wrap(x$report_body, indent = 2L, width = width),
+    if (!is.null(factor_line)) .csdg_wrap(factor_line, indent = 2L, width = width),
     if (length(x$hints)) .csdg_wrap(x$hints, indent = 2L, width = width),
     if (!is.null(x$note)) .csdg_wrap(sprintf("Note: %s", x$note), indent = 2L, width = width),
     sprintf("  Decision options: %s", paste(x$decision_options, collapse = " or "))
@@ -293,6 +440,29 @@ as.data.table.CSDGAssessment = function(x, keep.rownames = FALSE, ...) {
 #' are not selected again, the criteria of `chk` are reused (relative criteria such as the minimum importance are
 #' recomputed on the new improvement; an absolute smallest relevant difference or minimum change is reused), and
 #' the selection rule is still applied in each new fold for the stability property.
+#' The reused criteria include the interval rule, the factor by which the standard error of each corrected interval
+#' is multiplied (`se_factor`, 2 by default, and `se_factor_dependent`, 3 by default, for two predictors that predict
+#' each other with \eqn{R^2} of at least `se_factor_r2`, .16 by default), the variance for repeated
+#' cross-validation, the Monte Carlo rule (`mc_precision`, 0.1 by default), and the tie rule with its scope, cutoff,
+#' and decision (`tie_decision`, by default the ratio criterion).
+#' The pairwise \eqn{R^2}, which sets the factor of an interval and the tie rule, is computed on the new data, as in
+#' [csdg_check()]: the larger \eqn{R^2} of the two least-squares regressions (with intercept) of one predictor on the
+#' other, on the rows of the new task in which both predictors are observed, with a factor, character, or logical
+#' predictor coded as one indicator column per level (as the outcome, the largest \eqn{R^2} over its indicator
+#' columns); a pair can therefore fall under the tie rule on the new data and not in the check, or the reverse.
+#' Within such a pair, the note on the calibrated range of the defaults (see [csdg_check()]) reads the number of rows
+#' of the new task and closes the report of the assessment, as in [csdg_assess()]; the note on predictors entered as
+#' categories also reads the new task and closes the report as well (after the note on the calibrated range if both
+#' are present).
+#' A scope set by the analyst in the check is reused; a scope that the check took from the default is derived again
+#' as in [csdg_check()]: `"all"`, the default for a sparse learner, if a covered learner has an L1 or elastic-net
+#' penalty (with a message), and `"no_ratio"` otherwise.
+#' The outcome, complete set of model inputs, and learning procedure of each covered learner are fixed.
+#' For a ranking this preserves every original competitor.
+#' The procedure includes fixed settings, preprocessing, and any tuning method, search space, and budget.
+#' Fits and tuning outcomes can change with the new training data.
+#' A new task name or column order is allowed.
+#' Older checks can use their saved inputs and learner templates when these identify the original procedure.
 #' Judgments entered in `chk`, such as the judgment of G0b, are carried over unless `judgments` replaces them, and the
 #' learner labels are those of the claim.
 #' The claim record is rebuilt with `provenance$origin = "independently_confirmed"`, and the assessment is labeled
@@ -301,10 +471,19 @@ as.data.table.CSDGAssessment = function(x, keep.rownames = FALSE, ...) {
 #' outcome: the assessment on the new data can be met, not met, or unresolved, so the value does not mean that the
 #' claim was confirmed.
 #'
+#' Confirmation route: `csdg_confirm(chk, new)` with a check under the defaults of [csdg_check()] is select-then-test,
+#' the route that the article recommends: the claim that the first sample suggested is tested on the new data under
+#' the interval rule, and the assessment on the new data decides; the exploratory assessment is reported as well.
+#' The article also evaluated, as a comparator, the defaults without doubling or tripling with the claim required in
+#' both samples; with correlated pairs of predictors, it passed up to 7.8% of the claims at the boundary of their
+#' criterion, so it is not recommended.
+#'
 #' `new` is either a new [mlr3::Task], which is fitted with the learners, resampling, measure, and seeds of the
 #' check and analyzed with the same settings (PFI with the same repetitions, groups, and conditional PFI, or LOCO for
 #' the same predictors and groups), or a [csdg_importance()] or [csdg_loco()] result on new data computed by the
 #' analyst (for direction claims, also a [csdg_effect()] or [csdg_fit()] result).
+#' For a claim checked with imported PFI, compute xplainfi PFI on the new data and pass the result of
+#' [as_csdg_importance()].
 #' A result with another loss, other groups, or without the conditional PFI used in the check is an error; other
 #' numbers of folds or permutations give a warning.
 #'
@@ -343,6 +522,7 @@ as.data.table.CSDGAssessment = function(x, keep.rownames = FALSE, ...) {
 #' imp = csdg_importance(fits, repetitions = 5, seed = 2)
 #' g0b = csdg_judge("G0b", supported(), note = "Simulated variables, measured without error.")
 #' chk = csdg_check(claim_order(imp, c("a", "b")), imp, judgments = g0b)
+#' # Select-then-test: the assessment on the new data decides
 #' csdg_confirm(chk, simulate(2))
 #' @export
 csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, duplicates = c("warn", "error")) {
@@ -362,7 +542,11 @@ csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, d
     }
   }
   claim = chk$claim
-  if (inherits(new, "Task")) new = .csdg_refit_for_confirmation(chk, new)
+  if (inherits(new, "Task")) {
+    .csdg_confirm_inputs(chk, new$feature_names, new$target_names, .task_positive(new))
+    .csdg_confirm_learners(chk, chk$refit$learners)
+    new = .csdg_refit_for_confirmation(chk, new)
+  }
   new_imp = .csdg_check_input(new, claim)
   if (identical(new_imp$fits$data_hash, chk$source$data_hash)) {
     .csdg_stop("`new` was computed on the same data as the check; this is not a test on new data.")
@@ -376,16 +560,28 @@ csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, d
     if (identical(duplicates, "error")) .csdg_stop("%s", text)
     .csdg_warn("%s Use duplicates = \"error\" to stop instead.", text)
   }
+  .csdg_confirm_inputs(chk, new_imp$fits$features, new_imp$fits$target, new_imp$fits$positive)
+  .csdg_confirm_learners(chk, new_imp$fits$learners, new_imp$fits$learner_specs)
   .csdg_confirm_settings(chk, new_imp)
   .csdg_check_compatible(claim, new_imp, new_data = TRUE)
   new_imp$fits$labels[claim$covered] = claim$labels_learner[claim$covered]
   new_claim = .csdg_confirmation_claim(claim, chk, new_imp)
   criteria = chk$criteria
-  # Checks of versions before 0.3.0 stored the pairwise correlation cutoff.
-  criteria$max_r2 = criteria$max_r2 %||% if (is.null(criteria$max_cor)) 0.5 else criteria$max_cor^2
-  criteria$sources$max_r2 = criteria$sources$max_r2 %||% criteria$sources$max_cor %||% "package default"
+  # Reuse a prespecified scope and resolve defaults for the learner trained on the new sample.
+  scope_source = criteria$sources$dependence_scope %||% "article recommendation"
+  from_default = (scope_source %in% c("article recommendation",
+    "default for a sparse learner") && criteria$dependence_scope %in% c(.csdg_default_dependence_scope(), "all"))
+  scope = .csdg_resolve_dependence_scope(claim, new_imp, if (!from_default) criteria$dependence_scope,
+    criteria$dependence_r2)
+  if (from_default) {
+    criteria$dependence_scope = scope$scope
+    criteria$sources$dependence_scope = .csdg_dependence_scope_source(scope$source, scope$scope,
+      criteria$dependence_r2)
+  }
   keep = c("min_importance", "stability", "min_difference_supplied", "min_difference_value", "min_change", "max_r2",
-    "dependent_groups", "factor", "level", "interval_rule", "fixed", "sources")
+    "dependent_groups", "factor", "level", "se_factor", "se_factor_dependent", "se_factor_r2", "cv_variance",
+    "interval_rule", "mc_precision", "mc_repetitions", "dependence_scope", "dependence_r2", "tie_decision",
+    "tie_ratio", "fixed", "sources")
   criteria = stats::setNames(lapply(keep, function(field) criteria[[field]]), keep)
   replaced = vapply(judgments, `[[`, character(1L), "gate")
   carried = Filter(function(j) !j$gate %in% replaced, chk$judgments %||% list())
@@ -400,6 +596,9 @@ csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, d
 }
 
 .csdg_refit_for_confirmation = function(chk, task) {
+  if (!is.null(chk$source$imported_from) && !identical(chk$claim$kind, "direction")) {
+    .csdg_stop("Compute xplainfi PFI on the new data and pass the result of as_csdg_importance().")
+  }
   refit = chk$refit
   if (is.null(refit$resampling)) {
     .csdg_stop(paste("The check used an instantiated or grouped resampling, which cannot be applied to a new task;",
@@ -422,12 +621,46 @@ csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, d
     seed = src$seed)
 }
 
+# The original measurement card and untrained templates are also available in historical checks.
+.csdg_confirm_inputs = function(chk, features, target, positive) {
+  original = chk$source$features %||% chk$claim$source$features %||% chk$measurement$predictors
+  if (!length(original)) .csdg_stop("The check does not identify its original predictor set; repeat the original check.")
+  if (!setequal(original, features)) {
+    .csdg_stop("Confirmation requires the same predictor set. Original: %s. New: %s.",
+      toString(sort(original)), toString(sort(features)))
+  }
+  outcome = chk$source$outcome
+  old_target = outcome$target %||% chk$measurement$outcome
+  if ((!is.null(old_target) && !identical(old_target, target)) ||
+      (!is.null(outcome) && !identical(outcome$positive, positive))) {
+    .csdg_stop("Confirmation requires the original outcome and positive class.")
+  }
+}
+
+.csdg_confirm_learners = function(chk, learners, fitted_specs = NULL) {
+  covered = chk$claim$covered
+  original = chk$source$learner_specs %||% .csdg_learner_specs(chk$refit$learners, covered)
+  current = fitted_specs[covered] %||% .csdg_learner_specs(learners, covered)
+  for (id in covered) {
+    if (is.null(original[[id]]) || is.null(current[[id]])) {
+      .csdg_stop("The original and new learner specifications must both be available for `%s`.", id)
+    }
+    if (!identical(original[[id]], current[[id]])) {
+      .csdg_stop("The learner specification for `%s` changed. Use the original settings, pipeline, and tuning protocol.",
+        id)
+    }
+  }
+}
+
 .csdg_confirm_settings = function(chk, new_imp) {
   src = chk$source
   if (!identical(new_imp$loss, src$loss)) {
     .csdg_stop("`new` uses the loss %s; the check used %s.", new_imp$loss, src$loss)
   }
   if (!identical(chk$claim$kind, "direction")) {
+    if (!identical(src$imported_from, new_imp$imported_from)) {
+      .csdg_stop("Use the same PFI implementation for the original check and the new data.")
+    }
     same_groups = setequal(names(new_imp$groups), names(src$groups)) &&
       all(vapply(names(src$groups), function(g) setequal(new_imp$groups[[g]], src$groups[[g]]), logical(1L)))
     if (!same_groups) .csdg_stop("`new` has other groups than the check; use the same `groups`.")
@@ -459,7 +692,9 @@ csdg_confirm = function(chk, new, claim = NULL, note = NULL, judgments = NULL, d
     out$effect = .csdg_direction_effects(fits, claim$feature, claim$probs, claim$intervals)$changes
   }
   out$scope = .csdg_derived_scope(out, fits, new_imp)
-  out$source = list(task_id = fits$task_id, features = fits$features, loss = claim$source$loss, K = fits$K,
+  out$source = list(task_id = fits$task_id, features = fits$features,
+    learner_specs = fits$learner_specs[claim$covered] %||% .csdg_learner_specs(fits$learners, claim$covered),
+    loss = claim$source$loss, K = fits$K,
     R = new_imp$repetitions, data_hash = fits$data_hash, quantity = claim$source$quantity)
   out$origin = "independently_confirmed"
   out$selection = "Claim and criteria fixed in the exploratory check."

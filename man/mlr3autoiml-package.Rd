@@ -23,10 +23,6 @@ The package records the claim and its scope, derives the gate plan, computes dia
 the researcher sets the criteria, states the relevance of each observation, and enters established
 counterevidence and unresolved threats.
 
-The package also retains the earlier \link{AutoIML} workflow for compatibility with earlier analyses.
-Its gate identifiers (G0A to G7B, with combined G3 and G6) and its pass/warn/fail/skip labels are legacy
-heuristic diagnostics; they are not the CSDG gate registry or vocabulary.
-
 Reusable package components implement claim records, gate plans, resampling diagnostics, held-out permutation
 feature importance with corrected resampled intervals, calibration, ALE bootstrap, local-fidelity audits,
 importance agreement, matched-setting utilities, reporting, and provenance.
@@ -40,11 +36,8 @@ Study-specific sampling, outcome loops, exclusion schedules, and manuscript synt
 \item \code{\link[=csdg_claim_relation]{csdg_claim_relation()}} for relations between a claim and its revision.
 \item \code{\link[=csdg_evidence_record]{csdg_evidence_record()}} and \code{\link[=csdg_adjudicate_claim]{csdg_adjudicate_claim()}} for evidence records and the decision rule.
 \item \code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}} and \code{\link[=csdg_pfi_mc_difference]{csdg_pfi_mc_difference()}} for corrected resampled intervals and the
-Monte Carlo rule.
+Monte Carlo error of a difference.
 \item \code{\link[=csdg_resolve_sources]{csdg_resolve_sources()}} for case-sensitive public-source and declared access checks.
-\item \link{AutoIML} for the earlier AutoIML orchestrator.
-\item \code{\link[=autoiml]{autoiml()}} for a convenience wrapper.
-\item \code{\link[=report_card]{report_card()}} for the AutoIML audit trail summary.
 }
 }
 \author{
@@ -52,6 +45,7 @@ Monte Carlo rule.
 
 Authors:
 \itemize{
+  \item Stefan Coors \email{mail@stefancoors.de}
   \item Clara S. Vetter
   \item Jonas Hauck
   \item Bernd Bischl

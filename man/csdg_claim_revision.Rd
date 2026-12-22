@@ -23,8 +23,7 @@ csdg_claim_revision(
 \item{claim_version}{Version label for the revised claim.}
 
 \item{revision_relation}{Relation of the revised scope to the predecessor's scope: \code{"same"}, \code{"narrower"},
-\code{"broader"}, or \code{"incomparable"}. The legacy value \code{"alternative_or_incomparable"} is accepted with a
-deprecation warning.}
+\code{"broader"}, or \code{"incomparable"}.}
 
 \item{...}{Named claim-card fields that replace fields inherited from \code{claim}, for example \code{model = "fitted_model"} or \code{quantity = "..."}.}
 }
@@ -36,8 +35,8 @@ Creates a new claim card linked to an earlier claim.
 A revised claim is a new claim with its own record and assessment, linked to its predecessor.
 The function records the declared relation of the scope and does not infer that the revision is supported.
 A revision requires a new identifier.
-Provenance and the legacy \code{confirmatory} flag are not inherited: provide new documentary metadata explicitly;
-a claim written after the results were seen is exploratory.
+Supply the provenance and the prospective specification flag separately for each claim.
+A claim written after seeing the results is exploratory.
 Recording a revision does not remove the inferential consequences of outcome-dependent selection.
 }
 \examples{

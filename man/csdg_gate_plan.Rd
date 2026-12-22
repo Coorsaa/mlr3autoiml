@@ -17,8 +17,8 @@ csdg_gate_plan(claim, measurement, explanation = NULL)
 A \code{CSDGGatePlan} data table with one row per gate and the columns \code{gate_id}, \code{gate_name}, \code{area},
 \code{evidence_question}, \code{required_if}, \code{required}, \code{plan_role} (\code{"required"}, \code{"context"}, or \code{"not_required"}),
 \code{evidence_role} (\code{"required_property"} or \code{"context"}), \code{trigger} (a claim-specific reason),
-\code{typical_diagnostic}, and \code{required_components}, plus the legacy columns \code{applicable} (equal to \code{required}) and
-\code{applicability}. The attribute \code{causal_design_required} is \code{TRUE} for a causal claim.
+\code{typical_diagnostic}, \code{required_components}, \code{applicable}, and \code{applicability}.
+The attribute \code{causal_design_required} is \code{TRUE} for a causal claim.
 }
 \description{
 Applies the column "Required if the claim ..." of the gate registry (\code{\link[=csdg_gate_registry]{csdg_gate_registry()}}, Table 3 of the

@@ -29,14 +29,14 @@ make_cards = function(task) {
       claim_type = c(
         "predictive_performance", "calibration", "global_explanation"
       ),
-      target = "binary outcome",
+      quantity = "binary outcome",
       unit = "row",
       population = "synthetic population",
-      analytic_distribution = "synthetic analytic sample",
-      model_scope = "fitted_model",
+      data = "synthetic analytic sample",
+      model = "fitted_model",
       setting_scope = "analytic_sample",
-      scientific_use = "Methodological evaluation of the fitted prediction pipeline",
-      explanation_design = "Held-out marginal PFI for a global selected-model description"
+      use = "Methodological evaluation of the fitted prediction pipeline",
+      procedure = "Held-out marginal PFI for a global selected-model description"
     ),
     measurement = csdg_measurement(
       outcome = task$target_names,
@@ -56,4 +56,20 @@ make_cards = function(task) {
       target = "positive-class probability"
     )
   )
+}
+
+make_task_iris = function() {
+  mlr3::as_task_classif(Species ~ ., data = iris, id = "iris")
+}
+
+make_task_iris_binary = function() {
+
+  # Binary classification task for testing binary-specific code paths
+  iris_bin = iris[iris$Species != "setosa", ]
+  iris_bin$Species = droplevels(iris_bin$Species)
+  mlr3::as_task_classif(Species ~ ., data = iris_bin, id = "iris_binary")
+}
+
+make_task_mtcars_regr = function() {
+  mlr3::as_task_regr(mpg ~ ., data = mtcars, id = "mtcars_regr")
 }

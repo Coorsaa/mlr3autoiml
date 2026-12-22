@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/mlr3autoiml/csdg-evidence-record.schema.json",
   "title": "CSDG evidence record",
-  "description": "One entry of a claim record (mlr3autoiml 0.1.6). A required property has the status supported, contradicted, or open; established counterevidence contradicts the property named by gate_id; an unresolved threat leaves it open unless it is contradicted; context never changes the assessment. Records written with the roles of versions up to 0.1.5 are accepted as legacy input without a status.",
+  "description": "Each entry records one observation and how it bears on the claim. Only applicable required properties have a status. Established counterevidence contradicts a property. An unresolved threat can leave a property open. Context never changes the assessment.",
   "type": "object",
   "required": [
     "gate_id",
@@ -13,14 +13,12 @@
     "criterion",
     "criterion_source",
     "criterion_rationale",
-    "materiality",
     "adjudication_basis",
-    "claim_consequence",
     "rationale"
   ],
   "properties": {
     "gate_id": {
-      "description": "Gate of the property; CD is the causal design (not a gate).",
+      "description": "Gate identifier or CD for causal design.",
       "enum": [
         "G0a",
         "G0b",
@@ -46,11 +44,7 @@
         "required_property",
         "established_counterevidence",
         "unresolved_threat",
-        "context",
-        "necessary_requirement",
-        "potential_defeater",
-        "graded_support",
-        "descriptive_context"
+        "context"
       ]
     },
     "status": {
@@ -62,14 +56,12 @@
         null
       ]
     },
-    "legacy_role": {
-      "enum": [
-        "necessary_requirement",
-        "potential_defeater",
-        "graded_support",
-        "descriptive_context",
-        null
-      ]
+    "bears_on_contrary_evidence": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "True when the threat also affects the evidence against the property. This is the default for threats. The field is null for all other roles."
     },
     "availability": {
       "enum": [
@@ -123,14 +115,6 @@
       ],
       "minLength": 1
     },
-    "materiality": {
-      "description": "Deprecated documentary field (0.1.5).",
-      "enum": [
-        "not_materialized",
-        "materialized",
-        "not_applicable"
-      ]
-    },
     "adjudication_basis": {
       "enum": [
         "prespecified_claim_specific_criterion",
@@ -138,16 +122,6 @@
         "claim_relevant_sensitivity",
         "other_transparent_rule",
         null
-      ]
-    },
-    "claim_consequence": {
-      "description": "Deprecated (0.1.5). On a required property it must agree with the status; on any other entry it is ignored.",
-      "enum": [
-        "none",
-        "retain_exact_claim",
-        "revise_claim",
-        "exact_claim_not_retained",
-        "unresolved"
       ]
     },
     "rationale": {
@@ -296,12 +270,6 @@
           "result_direction": {
             "const": "not_evaluated"
           },
-          "materiality": {
-            "const": "not_applicable"
-          },
-          "claim_consequence": {
-            "const": "none"
-          },
           "status": {
             "type": "null"
           }
@@ -366,11 +334,7 @@
             "enum": [
               "established_counterevidence",
               "unresolved_threat",
-              "context",
-              "necessary_requirement",
-              "potential_defeater",
-              "graded_support",
-              "descriptive_context"
+              "context"
             ]
           }
         },
@@ -404,12 +368,6 @@
           },
           "result_direction": {
             "const": "supports"
-          },
-          "claim_consequence": {
-            "enum": [
-              "none",
-              "retain_exact_claim"
-            ]
           }
         }
       }
@@ -434,35 +392,6 @@
             "enum": [
               "challenges",
               "mixed"
-            ]
-          },
-          "claim_consequence": {
-            "enum": [
-              "none",
-              "revise_claim",
-              "exact_claim_not_retained"
-            ]
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "open"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "claim_consequence": {
-            "enum": [
-              "none",
-              "unresolved"
             ]
           }
         }
@@ -493,14 +422,24 @@
               "mixed"
             ]
           },
-          "claim_consequence": {
-            "enum": [
-              "none",
-              "revise_claim",
-              "exact_claim_not_retained"
-            ]
+          "required_property": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relevance_to_proposition": {
+            "type": "string",
+            "minLength": 1
           }
-        }
+        },
+        "required": [
+          "required_property",
+          "observation",
+          "relevance_to_proposition"
+        ]
       }
     },
     {
@@ -524,95 +463,27 @@
               "const": "supports"
             }
           },
-          "claim_consequence": {
-            "enum": [
-              "none",
-              "unresolved"
-            ]
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "role": {
-            "const": "context"
+          "required_property": {
+            "type": "string",
+            "minLength": 1
           },
-          "claim_consequence": {
-            "not": {
-              "const": "none"
-            }
+          "observation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bears_on_contrary_evidence": {
+            "type": "boolean"
           }
         },
         "required": [
-          "role",
-          "claim_consequence"
+          "required_property",
+          "observation"
         ]
       },
-      "then": {
+      "else": {
         "properties": {
-          "legacy_role": {
-            "const": "graded_support"
-          },
-          "claim_consequence": {
-            "enum": [
-              "retain_exact_claim",
-              "unresolved"
-            ]
-          }
-        },
-        "required": [
-          "legacy_role"
-        ]
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "role": {
-            "const": "descriptive_context"
-          }
-        },
-        "required": [
-          "role"
-        ]
-      },
-      "then": {
-        "properties": {
-          "claim_consequence": {
-            "const": "none"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "materiality": {
-            "const": "materialized"
-          }
-        },
-        "required": [
-          "materiality"
-        ]
-      },
-      "then": {
-        "properties": {
-          "role": {
-            "enum": [
-              "established_counterevidence",
-              "potential_defeater"
-            ]
-          },
-          "availability": {
-            "const": "complete"
-          },
-          "result_direction": {
-            "enum": [
-              "challenges",
-              "mixed"
-            ]
+          "bears_on_contrary_evidence": {
+            "type": "null"
           }
         }
       }
@@ -632,6 +503,73 @@
         "properties": {
           "criterion": {
             "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "not": {
+              "const": "unresolved_threat"
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "required_property"
+            ],
+            "properties": {
+              "required_property": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "observation"
+            ],
+            "properties": {
+              "observation": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "relevance_to_proposition"
+            ],
+            "properties": {
+              "relevance_to_proposition": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "required_property",
+          "observation",
+          "relevance_to_proposition"
+        ],
+        "properties": {
+          "required_property": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relevance_to_proposition": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }

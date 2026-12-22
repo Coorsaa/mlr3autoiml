@@ -45,6 +45,7 @@ make_importance_fixture = function(centers = list(m1 = fixture_centers()), sprea
   fits = structure(list(
     task = NULL, task_id = "fixture", task_type = "regr", target = "y", positive = NULL,
     features = c("a", "b", "c", "d"), n = 400L,
+    learners = stats::setNames(lapply(learners, function(id) mlr3::lrn("regr.rpart")), learners),
     labels = labels %||% stats::setNames(paste("learner", learners), learners),
     resamples = stats::setNames(vector("list", length(learners)), learners), baseline = NULL,
     resampling = NULL, resampling_label = "4-fold cross-validation", K = 4L,
@@ -103,3 +104,24 @@ expect_pass_through = function(chk) {
 
 # The judgment of G0b that the tests enter for their simulated variables; without it, G0b is open.
 g0b_judged = function() csdg_judge("G0b", supported(), note = "Simulated variables, measured without error.")
+
+# The fixtures have three permutations per fold and folds with identical values, so the Monte Carlo precision rule
+# (default mc_precision = 0.1) would leave nearly every comparison open. The tests of the other rules on fixtures
+# therefore call csdg_check() with the rule switched off; the tests of the precision rule call csdg_check() with its
+# defaults.
+check_fixture = function(..., mc_precision = NULL) csdg_check(..., mc_precision = mc_precision)
+
+# Task data for the fixture predictors a, b, c, d: b predicts a with R^2 of about .25 (above se_factor_r2 and
+# dependence_r2, both .16, and below the cutoff .50 of the extrapolation screen), and c and d are independent of a.
+factor_task = function(seed = 21L, n = 400L) {
+  set.seed(seed)
+  a = stats::rnorm(n)
+  dat = data.frame(a = a, b = 0.5 * a + sqrt(0.75) * stats::rnorm(n), c = stats::rnorm(n), d = stats::rnorm(n))
+  dat$y = dat$a + stats::rnorm(n)
+  mlr3::as_task_regr(dat, target = "y", id = "factor")
+}
+
+pair_r2_of = function(task, j, l) {
+  dat = task$data()
+  max(summary(stats::lm(dat[[j]] ~ dat[[l]]))$r.squared, summary(stats::lm(dat[[l]] ~ dat[[j]]))$r.squared)
+}

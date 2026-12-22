@@ -18,7 +18,7 @@ csdg_report_card = function(x) {
   rows = data.table::rbindlist(lapply(x$gates, function(gate) {
     data.table::data.table(
       gate_id = gate$gate_id,
-      status = .csdg_map_legacy(gate$status, .csdg_legacy_statuses, "Gate status", warn = FALSE),
+      status = gate$status,
       availability = gate$availability,
       result_direction = gate$result_direction,
       criterion = if (is.null(gate$criterion)) {
@@ -33,9 +33,7 @@ csdg_report_card = function(x) {
       limitations = paste(gate$limitations, collapse = " | "),
       started_at = gate$started_at %||% NA_character_,
       completed_at = gate$completed_at %||% NA_character_,
-      materiality = gate$materiality %||% "not_applicable",
-      adjudication_basis = gate$adjudication_basis %||% NA_character_,
-      claim_consequence = gate$claim_consequence %||% "none"
+      adjudication_basis = gate$adjudication_basis %||% NA_character_
     )
   }), fill = TRUE)
   out = merge(plan, rows, by = "gate_id", all.x = TRUE, sort = FALSE)
@@ -100,10 +98,7 @@ csdg_claim_report = function(x, evidence = NULL) {
   collect = function(value) paste(properties$gate_id[properties$status == value], collapse = ", ")
   origin = x$claim$provenance$origin %||% NA_character_
   exploratory = identical(origin, "retrospective_exploratory")
-  scope = x$claim$scope %||% list(
-    quantity = x$claim$target, model = x$claim$model_scope, procedure = x$claim$explanation_design,
-    data = x$claim$analytic_distribution, meaning = .csdg_claim_meaning(x$claim), use = x$claim$scientific_use
-  )
+  scope = x$claim$scope
   scope_text = paste(vapply(.csdg_scope_elements, function(element) {
     paste0(tools::toTitleCase(element), ": ", paste(scope[[element]] %||% "unspecified", collapse = " "))
   }, character(1L)), collapse = " | ")
@@ -138,14 +133,7 @@ csdg_claim_report = function(x, evidence = NULL) {
       "otherwise met. Favorable results never offset a contradicted property, and context never changes the",
       "assessment. Properties that the audit cannot judge, such as whether the procedure computes the quantity",
       "the claim names (G2), remain open until the researcher records them with csdg_evidence_record()."
-    ),
-    # Deprecated aliases kept for compatibility with versions up to 0.1.5: `decision` and `decision_basis` hold
-    # the assessment and its basis (the decision itself is retain, revise, or withhold; see `decision_options`).
-    decision = assessment,
-    decision_basis = assessment_basis,
-    met_gates = collect("supported"),
-    not_met_gates = collect("contradicted"),
-    unresolved_gates = collect("open")
+    )
   )
 }
 

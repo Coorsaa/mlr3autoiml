@@ -53,16 +53,9 @@ also be recorded by hand (`csdg_claim()`, `csdg_evidence_record()`, `csdg_adjudi
 
 ## Installation
 
-Install the current version from GitHub:
-
-```{r install, eval = FALSE}
-remotes::install_github("coorsaa/mlr3autoiml", dependencies = TRUE, build_vignettes = TRUE)
-library(mlr3autoiml)
-```
-
-`dependencies = TRUE` also installs the suggested packages that the examples and vignettes use, such as xgboost,
-glmnet, and mlr3learners. Released versions are tagged, for example
-`remotes::install_github("coorsaa/mlr3autoiml@v0.3.0", dependencies = TRUE)`.
+To reproduce the article, unpack the code archive and run `Rscript setup.R` from the analysis directory.
+The script installs the bundled source package and the study dependencies.
+For the example below, start a new R session and load `mlr3autoiml`, `mlr3`, and `mlr3learners`.
 
 ## Quick start
 
@@ -92,9 +85,11 @@ simulate_survey = function(n, seed) {
 task = simulate_survey(1000L, seed = 3L)
 ```
 
-**Fit and look.** XGBoost and ridge logistic regression are fitted on the same five folds as a model without
+**Fit and look.** XGBoost and ridge logistic regression are fitted on the same ten folds as a model without
 predictors; XGBoost predicts better on held-out data, because it represents the interaction. Held-out PFI is the
-increase in held-out log loss when one predictor is permuted. Common learners are labeled by their method in all
+increase in held-out log loss when one predictor is permuted, here 500 times per predictor and fold: with fewer
+permutations, `csdg_check()` leaves a comparison open while its Monte Carlo standard error exceeds one tenth of its
+doubled standard error (the Monte Carlo rule of the article). Common learners are labeled by their method in all
 generated text.
 
 ```{r quick-start-fit}
@@ -102,9 +97,9 @@ learners = list(
   xgboost = lrn("classif.xgboost", nrounds = 100, eta = 0.1, max_depth = 3, predict_type = "prob"),
   ridge = lrn("classif.cv_glmnet", alpha = 0, nfolds = 5, predict_type = "prob")
 )
-fits = csdg_fit(task, learners, folds = 5, seed = 1)
+fits = csdg_fit(task, learners, folds = 10, seed = 1)
 fits
-imp = csdg_importance(fits, repetitions = 10, seed = 2)
+imp = csdg_importance(fits, repetitions = 500, batch_size = 500, seed = 2)
 imp
 ```
 
@@ -115,7 +110,23 @@ plot(imp)
 **Claim, check, and assess.** The result suggests that XGBoost relies mainly on `fatigue` and `low_mood`.
 `claim_relies_mainly()` states the claim, `csdg_check()` computes the properties that it requires, and
 `csdg_assess()` applies the decision rule. Whether the data cover what the claim names (G0b) cannot be computed, so
-the researcher judges it, here from the codebook; without the judgment, the claim stays unresolved.
+the researcher judges it, here from the codebook; without the judgment, the claim stays unresolved. Each comparison
+is judged by the corrected resampled interval with its standard error doubled, or tripled for two predictors that
+predict each other with R^2 of at least .16 (the interval rule of the article); no item predicts `fatigue` or
+`low_mood` that well, so every standard error here is doubled. A comparison of two such predictors without a ratio
+margin of at least 2, as in an order or top-k claim, is decided by the ratio criterion (the tie rule of the article):
+it is supported if the first predictor has more than twice the PFI of the second and contradicted if the second has more
+than twice the PFI of the first, each by the criterion of a relies-mainly claim, and open otherwise. Each comparison
+table of the check reports the holding factor of a decided comparison (column `holding_factor`), the largest factor of
+the standard error at which its status holds; the defaults are calibrated for comparisons of two such predictors up to
+about 1,000 cases, so when such a comparison decides a claim with more rows, the check prints a one-line note with its
+holding factor. The same note appears at the end of the assessment. If the holding factor falls below the factor needed
+in a comparable simulation, treat the comparison as open. When no simulation is comparable, report that the comparison
+falls outside the calibrated range (Supplement C of the article). The analyst makes this decision when reporting the result.
+For a learner with an L1 or elastic-net penalty, which can keep one of two correlated predictors and drop the other,
+`csdg_check()` applies the default for a sparse learner, `dependence_scope = "all"`, with a message: a comparison of
+two predictors with R^2 of at least .16 is then open in every claim type. For a pipeline with a predictor selection
+estimated on the training data, the analyst sets `csdg_check(..., dependence_scope = "all")`.
 
 ```{r quick-start-claim}
 claim = claim_relies_mainly(imp, k = 2, factor = 2, learners = "xgboost")
@@ -128,13 +139,38 @@ csdg_assess(chk)
 The claim was formulated after the explanation was inspected, so its assessment is exploratory; `csdg_confirm(chk,
 new_task)` fits the same learners to new data and applies the claim with the same criteria.
 
+## Using PFI from xplainfi
+
+If you already computed marginal PFI with xplainfi, pass the completed object to `as_csdg_importance()`.
+It reuses the fitted models and checks the loss for every permutation against the stored test predictions.
+It fits a model without predictors on the same folds to measure the improvement in prediction.
+Load xplainfi before creating the mlr3 task so that pipeline operators recognize all column roles.
+
+```{r xplainfi, eval = FALSE}
+library(mlr3)
+library(xplainfi)
+library(mlr3autoiml)
+
+set.seed(1)
+task = as_task_regr(mtcars[, c("mpg", "wt", "hp", "qsec")], target = "mpg")
+pfi = PFI$new(task, lrn("regr.rpart"), measure = msr("regr.mse"),
+  resampling = rsmp("cv", folds = 3L), n_repeats = 20L)
+pfi$compute()
+imp = as_csdg_importance(pfi)
+csdg_assess(csdg_check(claim_top_k(imp, k = 1L), imp))
+```
+
+Use loss differences for all individual predictors and at least two permutations per predictor and fold.
+Fold means alone cannot show how much the estimates vary across permutations.
+For grouped or conditional PFI, start a fresh run with `csdg_importance(imp$fits, ...)`.
+For confirmation on new data, import a second xplainfi result and pass it to `csdg_confirm()`.
+
 ## Learn more
 
 * **[From an explanation to a checked claim](https://stefancoors.de/mlr3autoiml/articles/exploratory_workflow.html)**
   (`vignette("exploratory_workflow", package = "mlr3autoiml")`) works through the five steps with the simulated
-  survey on ten folds: a claim that is met, a claim about the two wordings of the worry item, which is unresolved with
-  marginal PFI and not met once conditional PFI shows that neither wording adds information beyond the other (the
-  procedure property, G2, is contradicted), a direction, the test on new data, and the claim log.
+  survey on ten folds: a claim that is met, a claim about the two wordings of the worry item, which stays
+  unresolved with marginal and with conditional PFI, a direction, the test on new data, and the claim log.
 * **[The numerical example of the article](https://stefancoors.de/mlr3autoiml/articles/claim_scoped_diagnostic_gates.html)**
   (`vignette("claim_scoped_diagnostic_gates", package = "mlr3autoiml")`) assesses the two claims of the article's
   numerical example and the unqualified variant that shows why the qualifier is needed.
@@ -142,12 +178,14 @@ new_task)` fits the same learners to new data and applies the claim with the sam
   including the diagnostics of `csdg_audit()` and the local surrogate described in `?csdg_diagnostics`.
 * `csdg_claim_record_template()` returns the blank claim record of the article as a table to fill in, and
   `supported()`, `contradicted()`, and `open_status()` return the three property statuses.
-* Labels of versions before 0.1.6 still work with a deprecation warning; see
-  [the migration note](https://github.com/coorsaa/mlr3autoiml/blob/main/inst/MIGRATION_0_1_6.md) and
-  [the changelog](https://stefancoors.de/mlr3autoiml/news/index.html).
 
 ## Diagnostics in an mlr3 workflow
 
+`csdg_audit()` applies the criteria that the user supplies in
+`csdg_config()`; for example, it judges the stability of held-out PFI (G5) by the median pairwise top-k Jaccard
+agreement across resampling iterations against a cutoff that the user sets. The default criteria of the article are
+those of `csdg_check()` and `csdg_assess()`, and new analyses start from the analysis-first interface of the quick
+start above.
 `csdg_audit()` derives the gate plan and computes the diagnostics of an mlr3 learner: held-out performance,
 dependence and support, calibration, decision curves, cross-validated local fidelity, stability of held-out PFI,
 comparisons with similarly accurate models, leave-one-setting-out refits, and subgroup results.
@@ -161,17 +199,5 @@ sharing it.
 
 The package accompanies the article *Which Conclusions Does an Explanation Support? Claim-Scoped Diagnostic Gates
 for Interpretable Machine Learning in Psychology* by Stefan Coors, Clara S. Vetter, Jonas Hauck, Bernd Bischl, and Sven
-Hilbert (manuscript submitted for publication). Version 0.3.0 implements the workflow as described in the article;
-earlier versions produced its analyses. The scripts of its two empirical applications are in the
+Hilbert. The scripts for both empirical applications are in the
 [analysis repository](https://github.com/coorsaa/csdg-analysis). To cite the package, use `citation("mlr3autoiml")`.
-
-## Legacy AutoIML workflow
-
-The earlier `AutoIML` interface remains available for compatibility. Its gate identifiers and pass/warn/fail/skip
-labels are separate from the CSDG gate registry and vocabulary. Its examples and gate overview are in
-[the legacy AutoIML article](https://stefancoors.de/mlr3autoiml/articles/legacy_autoiml.html)
-(`vignette("legacy_autoiml", package = "mlr3autoiml")`); new analyses start from the CSDG interface above.
-
-## License
-
-LGPL-3.

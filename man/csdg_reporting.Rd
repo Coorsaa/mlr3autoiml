@@ -73,8 +73,4 @@ unresolved threats are applied as in \code{\link[=csdg_adjudicate_claim]{csdg_ad
 (origin \code{"retrospective_exploratory"}) is labeled "(exploratory)".
 \code{csdg_export()} writes an atomic audit bundle containing cards, gate evidence, provenance, uncertainty
 boundaries, and an MD5 manifest. No aggregate score is computed.
-The columns \code{applicable}, \code{applicability}, \code{materiality}, \code{adjudication_basis}, and \code{claim_consequence} of the
-report card and \code{decision} (an alias of \code{assessment}), \code{decision_basis} (an alias of \code{assessment_basis}),
-\code{met_gates}, \code{not_met_gates}, and \code{unresolved_gates} of the claim report are deprecated aliases kept for one
-release for compatibility with versions up to 0.1.5, which stored the assessment under the name \code{decision}.
 }

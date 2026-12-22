@@ -13,9 +13,7 @@ csdg_evidence_record(
   criterion = NULL,
   criterion_source = NULL,
   criterion_rationale = NULL,
-  materiality = NULL,
   adjudication_basis = NULL,
-  claim_consequence = "none",
   rationale,
   varied_component = NULL,
   held_constant = NULL,
@@ -25,7 +23,8 @@ csdg_evidence_record(
   required_property = NULL,
   observation = NULL,
   relevance_to_proposition = NULL,
-  status = NULL
+  status = NULL,
+  bears_on_contrary_evidence = NULL
 )
 }
 \arguments{
@@ -51,13 +50,7 @@ challenges; open: not evaluated); it must agree with a supplied \code{status}.}
 
 \item{criterion_rationale}{Rationale linking a supplied criterion to the claim and its use.}
 
-\item{materiality}{Deprecated documentary field of versions up to 0.1.5 (\code{"materialized"} for counterevidence);
-default \code{"not_applicable"}.}
-
 \item{adjudication_basis}{Optional documentary basis for established counterevidence.}
-
-\item{claim_consequence}{Deprecated (0.1.5). If given together with \code{status}, it must agree with it; on an entry
-that is not a required property it is ignored.}
 
 \item{rationale}{Rationale of the entry.}
 
@@ -82,10 +75,14 @@ why this matches the scope.}
 \item{status}{Status of a required property: \code{"supported"}, \code{"contradicted"}, or \code{"open"}. If \code{NULL}, it is
 derived from \code{availability} and \code{result_direction} (complete and supporting: supported; complete and
 challenging: contradicted; otherwise open). Only a required property has a status.}
+
+\item{bears_on_contrary_evidence}{For an unresolved threat: whether it bears on the evidence against the threatened
+property, so that this evidence cannot contradict it (\code{TRUE}, the default when \code{NULL}), or only on the property
+(\code{FALSE}). Only an unresolved threat takes this field.}
 }
 \value{
-A \code{CSDGEvidenceRecord} list. It stores \code{role}, \code{status}, the observation fields, and, for an entry created
-with a legacy role, \code{legacy_role}.
+A \code{CSDGEvidenceRecord} containing the role, status, observation, and, for an unresolved threat,
+\code{bears_on_contrary_evidence}.
 }
 \description{
 Creates one entry of a claim record (Step 4 of the article).
@@ -99,8 +96,14 @@ threat.
 \item \code{"established_counterevidence"}: a demonstrated problem, such as a coding error or leakage shown to affect the
 result. It bears on the required property named by \code{gate_id} and sets that property to contradicted.
 \item \code{"unresolved_threat"}: a specific and plausible but unquantified problem, such as predictor selection on the same
-data outside the cross-validation. It sets the threatened property (\code{gate_id}) to open unless that property is
-contradicted.
+data outside the cross-validation. It sets the threatened property (\code{gate_id}) to open.
+Evidence on which an unresolved threat bears cannot contradict a property, as in the article: by default
+(\code{bears_on_contrary_evidence = TRUE}), the threat bears on the evidence recorded for its property, so the property
+is open even if a required-property entry contradicts it.
+With \code{bears_on_contrary_evidence = FALSE}, the threat bears on the property but not on the evidence against it,
+which can then still contradict the property; for example, optimism from predictor selection outside the
+cross-validation does not explain a held-out performance that is too poor.
+Established counterevidence always contradicts its property.
 \item \code{"context"}: everything else. It is reported but never changes the assessment.
 }
 
@@ -112,14 +115,6 @@ claim asserts invariance over it.
 The package records these entries and applies the decision rule in \code{\link[=csdg_adjudicate_claim]{csdg_adjudicate_claim()}}; the researcher sets
 the criteria and states the relevance of each observation.
 A documented entry is not independently validated merely because its fields are complete.
-
-Versions up to 0.1.5 used the roles \code{"necessary_requirement"}, \code{"potential_defeater"}, \code{"graded_support"}, and
-\code{"descriptive_context"} and a \code{claim_consequence}. These are still accepted with a deprecation warning:
-\code{"necessary_requirement"} becomes a required property; a \code{"potential_defeater"} with \code{materiality = "materialized"} becomes established counterevidence, one that is not materialized but records the consequence
-\code{"unresolved"} becomes an unresolved threat, and any other becomes context; \code{"graded_support"} and
-\code{"descriptive_context"} become context. A consequence on a context entry is ignored with a warning; it no longer
-changes the assessment (in 0.1.5, an \code{"unresolved"} consequence on a \code{"graded_support"} record left the claim
-unresolved). See \code{inst/MIGRATION_0_1_6.md}.
 }
 \examples{
 csdg_evidence_record(
@@ -136,6 +131,7 @@ csdg_evidence_record(
   "G1", TRUE, "unresolved_threat",
   rationale = "The optimism was not quantified; a nested analysis would resolve it.",
   required_property = "Held-out performance is not inflated by predictor selection.",
-  observation = "Predictors were selected on the same data outside the cross-validation."
+  observation = "Predictors were selected on the same data outside the cross-validation.",
+  bears_on_contrary_evidence = FALSE
 )
 }

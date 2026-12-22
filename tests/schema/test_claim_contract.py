@@ -35,11 +35,17 @@ class ClaimContractSchemaTests(unittest.TestCase):
             Draft202012Validator.check_schema(schema)
 
     def test_runtime_cases_are_schema_valid(self):
-        self.assertEqual(len(CASES), 27)
+        self.assertEqual(len(CASES), 29)
+        expected = {
+            "met": ["retain"],
+            "not_met": ["revise", "withhold"],
+            "unresolved": ["revise", "withhold"],
+            "not_applicable": [],
+        }
         for name, case in CASES.items():
             with self.subTest(case=name):
-                self.assertEqual(case["expected_decision"], case["adjudication"]["assessment"])
-                self.assertEqual(case["adjudication"]["decision"], case["adjudication"]["assessment"])
+                self.assertEqual(case["expected_assessment"], case["adjudication"]["assessment"])
+                self.assertEqual(case["adjudication"]["decision_options"], expected[case["expected_assessment"]])
                 VALIDATORS["adjudication"].validate(case["adjudication"])
                 for record in case["evidence"]:
                     VALIDATORS["evidence"].validate(record)
@@ -55,13 +61,15 @@ class ClaimContractSchemaTests(unittest.TestCase):
         base = CASES["met"]["evidence"][0]
         mutations = [
             dict(base, applicable=False),
-            dict(base, claim_consequence="unresolved", result_direction="challenges"),
-            dict(base, role="descriptive_context", claim_consequence="unresolved"),
+            dict(base, status="supported", result_direction="challenges"),
+            dict(base, role="context", status="open"),
             dict(base, availability="incomplete"),
-            dict(base, materiality="materialized"),
+            dict(base, bears_on_contrary_evidence=True),
+            dict(base, role="unresolved_threat", status=None),
+            dict(base, role="established_counterevidence", status=None, result_direction="challenges"),
             dict(base, unexpected_field="not part of the contract"),
         ]
-        for field in ("role", "availability", "claim_consequence", "criterion"):
+        for field in ("role", "availability", "status", "criterion"):
             damaged = copy.deepcopy(base)
             del damaged[field]
             mutations.append(damaged)
@@ -73,15 +81,15 @@ class ClaimContractSchemaTests(unittest.TestCase):
         base = CASES["met"]["adjudication"]
         mutations = [
             dict(base, claim_applicable=False),
-            dict(base, decision="not_applicable"),
+            dict(base, decision_options=[]),
             dict(base, assessment="not_applicable"),
-            dict(base, unresolved_gate_ids=["G2"]),
-            dict(base, blocking_gate_ids=["G2"]),
-            dict(base, decision="not_met"),
+            dict(base, open_gate_ids=["G2"]),
+            dict(base, contradicted_gate_ids=["G2"]),
+            dict(base, decision_options=["revise", "withhold"]),
             dict(base, assessment="not_met"),
             dict(base, assessment="unresolved"),
-            dict(base, blocking_gate_ids="G2"),
-            dict(CASES["out_of_scope"]["adjudication"], applicability_source="legacy_default"),
+            dict(base, contradicted_gate_ids="G2"),
+            dict(CASES["out_of_scope"]["adjudication"], applicability_source="default"),
         ]
         for field in ("claim_applicable", "applicability_source", "applicability_rationale"):
             damaged = copy.deepcopy(base)
@@ -98,9 +106,10 @@ class ClaimContractSchemaTests(unittest.TestCase):
             row = dict(
                 gate_id=source["gate_id"], gate_name="Fixture gate", area="Foundation of the claim",
                 required=True, plan_role="required", evidence_role="required_property", status=source["status"],
+                diagnostic_status=source["status"],
                 availability=evidence["availability"], result_direction=evidence["result_direction"], criterion="",
                 criterion_source=None, criterion_rationale=None, rationale=source["rationale"],
-                summary="Fixture evidence, not an aggregate decision.",
+                summary="Fixture evidence.",
             )
             VALIDATORS["report"].validate([row])
             self.assertFalse(VALIDATORS["report"].is_valid([dict(row, evidence_role="context")]))
@@ -109,7 +118,8 @@ class ClaimContractSchemaTests(unittest.TestCase):
         supported = dict(
             gate_id="G2", gate_name="Procedure", area="Predictions, explanations, and decisions", required=True,
             plan_role="required", evidence_role="required_property", status="supported", availability="complete",
-            result_direction="supports", criterion="", criterion_source=None, criterion_rationale=None,
+            diagnostic_status="supported", result_direction="supports", criterion="",
+            criterion_source=None, criterion_rationale=None,
             rationale="Fixture.", summary="Fixture.",
         )
         self.assertFalse(VALIDATORS["report"].is_valid([dict(supported, availability="incomplete")]))
@@ -126,11 +136,13 @@ class ClaimContractSchemaTests(unittest.TestCase):
         self.assertFalse(VALIDATORS["report"].is_valid([dict(context, required=True, plan_role="required")]))
         self.assertFalse(VALIDATORS["report"].is_valid([dict(supported, status="context")]))
 
-    def test_new_roles_follow_the_decision_rule(self):
+    def test_roles_follow_the_decision_rule(self):
         expected = {
             "unresolved_threat_on_required_g1": ("unresolved", [], ["G1"]),
             "counterevidence_with_supported_properties": ("not_met", ["G2"], []),
-            "context_with_legacy_unresolved_consequence": ("met", [], []),
+            "missing_context": ("met", [], []),
+            "threat_to_contrary_evidence": ("unresolved", [], ["G1"]),
+            "threat_to_property_only": ("not_met", ["G1"], []),
             "plan_required_gate_without_record": ("unresolved", [], ["G6a"]),
             "causal_claim_without_causal_design": ("unresolved", [], ["CD"]),
             "causal_claim_with_causal_design": ("met", [], []),
@@ -151,6 +163,13 @@ class ClaimContractSchemaTests(unittest.TestCase):
         self.assertFalse(VALIDATORS["card"].is_valid(damaged))
 
     def test_revision_kinds_follow_the_article(self):
+        relation = EXPORTED["relation"]
+        VALIDATORS["relation"].validate(relation)
+        self.assertEqual(relation["scope_relation"], "narrower")
+        self.assertEqual(relation["relation"], "incomparable")
+        self.assertFalse(VALIDATORS["relation"].is_valid(dict(relation, relation="narrower")))
+        self.assertFalse(VALIDATORS["relation"].is_valid(dict(relation, scope_relation="same")))
+        self.assertFalse(VALIDATORS["relation"].is_valid(dict(relation, scope=relation["scope"][:-1])))
         kinds = SCHEMAS["relation"]["properties"]["revision_kind"]["enum"]
         self.assertEqual(
             kinds, ["unspecified", "logical_weakening", "restriction_without_entailment", "change_of_question"]

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/mlr3autoiml/csdg-report-card.schema.json",
   "title": "CSDG report card",
-  "description": "Rows of csdg_report_card(): one row per gate (mlr3autoiml 0.1.6). A required gate has a property status (or error); a gate that the claim does not require is context, with status 'context' if it was run and 'not_required' otherwise, and its computed result in diagnostic_status.",
+  "description": "Each row of csdg_report_card() describes a gate. Required gates report the status of a property or a computation error. Other gates report context when run and not_required otherwise. The diagnostic_status field preserves the computed result.",
   "type": "array",
   "items": {
     "type": "object",
@@ -14,6 +14,7 @@
       "plan_role",
       "evidence_role",
       "status",
+      "diagnostic_status",
       "availability",
       "result_direction",
       "criterion",
@@ -146,26 +147,10 @@
           "not_applicable"
         ]
       },
-      "materiality": {
-        "enum": [
-          "not_materialized",
-          "materialized",
-          "not_applicable"
-        ]
-      },
       "adjudication_basis": {
         "type": [
           "string",
           "null"
-        ]
-      },
-      "claim_consequence": {
-        "enum": [
-          "none",
-          "retain_exact_claim",
-          "revise_claim",
-          "exact_claim_not_retained",
-          "unresolved"
         ]
       }
     },

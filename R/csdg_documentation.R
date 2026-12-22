@@ -6,11 +6,8 @@
 #' CSDG criteria have no universal substantive defaults and require a recorded source and rationale when they are
 #' used to judge a property.
 #'
-#' `csdg_claim()` accepts each scope element under its name in the article (`quantity`, `model`, `procedure`,
-#' `data`, `meaning`, `use`) or under the legacy field name of versions up to 0.1.5 (`target`, `model_scope`,
-#' `explanation_design`, `analytic_distribution`, `semantics`, `scientific_use`); supplying both names with
-#' different values is an error. The card stores the elements in `scope` (in the order of the article) and, for
-#' compatibility, in the legacy fields.
+#' The `scope` of a claim contains six elements in the order used in the article
+#' (quantity, model, procedure, data, meaning, and use).
 #'
 #' @param id Stable claim identifier.
 #' @param statement The claim: the conclusion that the researcher intends to report, written as it would appear in
@@ -18,12 +15,8 @@
 #' @param claim_type One or more claim types: `"predictive_performance"`, `"calibration"`, `"global_explanation"`,
 #'   `"local_explanation"`, `"subgroup"`, `"model_generalization"`, `"setting_generalization"`, `"decision"`.
 #'   Together with the scope, they determine the gate plan ([csdg_gate_plan()]).
-#' @param quantity,target For `csdg_claim()`, the quantity: which quantity (estimand) does the claim interpret?
-#'   `target` is its legacy name. For `csdg_explanation()`, `target` is the explained model output (for example,
-#'   the predicted probability).
-#' @param semantics Deprecated (0.1.5): use `meaning`. Legacy values `"fitted_model_description"` and
-#'   `"hypothetical_model_query"` correspond to `meaning = "model_description"`, and `"causal"` and `"recourse"` to
-#'   `"causal_claim"`.
+#' @param quantity The quantity (estimand) that the claim interprets.
+#' @param target The explained model output, such as the predicted probability.
 #' @param meaning Meaning: model description, population claim, or causal claim (`"model_description"`,
 #'   `"population_claim"`, `"causal_claim"`; default `"model_description"`). A population claim uses the model to
 #'   learn how predictors relate to the outcome in the population that the sample represents; a causal claim is a
@@ -31,18 +24,14 @@
 #'   `claim_level`.
 #' @param unit Unit of observation or inference.
 #' @param population Population that the data element refers to.
-#' @param data,analytic_distribution Data: which sample, measures, and preprocessing? `analytic_distribution` is the
-#'   legacy name.
-#' @param model_scope Model: one fitted model, a learner, or several learners (`"fitted_model"`, `"learner"`,
+#' @param data The sample, measures, and preprocessing.
+#' @param model A fitted model, a learner, or several learners (`"fitted_model"`, `"learner"`,
 #'   `"several_models"`, or `"unspecified"`). A learner is an algorithm with fixed settings and preprocessing;
-#'   fitting it to data yields a fitted model. The dots alias `model` is accepted. Legacy values
-#'   (`"selected_model"`, `"cross_fitted_pipeline"`, `"near_equivalent_models"`, `"model_class"`) are mapped with
-#'   a deprecation warning.
+#'   fitting it to data yields a fitted model.
 #' @param setting_scope Setting of the claim: `"analytic_sample"` (the sampled setting) or a description of other
 #'   cohorts, sites, countries, or times that the claim extends to.
-#' @param use,scientific_use Use: what will the claim be used for? `scientific_use` is the legacy name.
-#' @param procedure,explanation_design Procedure: how is the quantity estimated (estimator)?
-#'   `explanation_design` is the legacy name.
+#' @param use Intended use of the claim.
+#' @param procedure How the quantity is estimated.
 #' @param claim_level Documentary level of the claim (`"functional"`, `"predictive"`, or `"substantive"`). It does
 #'   not affect the gate plan; use `meaning` for population and causal claims.
 #' @param use_claim Whether the claim asserts that intended users understand or benefit from the explanation (G7b).
@@ -56,7 +45,7 @@
 #' @param thresholds Prespecified decision or diagnostic thresholds.
 #' @param consequences Consequences of correct and incorrect decisions.
 #' @param subgroup_variables Prespecified variables for subgroup auditing.
-#' @param confirmatory Legacy documentary flag for prospective specification; it does not establish valid confirmation.
+#' @param confirmatory Whether the claim was specified prospectively. The flag does not establish confirmation.
 #' @param provenance Optional named list with `origin`, `date` (YYYY-MM-DD), `time_basis`, `selection_basis`,
 #'   and character-vector `evidence_ids`.
 #'   Origin is `"specified_before_results"` (prespecified: fixed before the relevant results were seen),
@@ -134,7 +123,7 @@ NULL
 #' the given size); the value of one fold describes that fitted model. `strata` restricts the permutation to rows
 #' with the same stratum value (for example, a conditional permutation given another item). Use
 #' [csdg_learner_pfi_interval()] for the corrected resampled interval of a learner average and
-#' [csdg_pfi_mc_difference()] for the Monte Carlo rule.
+#' [csdg_pfi_mc_difference()] for the Monte Carlo error of a difference.
 #'
 #' @section Local surrogate:
 #' For one case, the package draws `n_perturb` perturbed points (default 500). In the default synthetic
@@ -288,6 +277,14 @@ NULL
 
 #' Run a claim-scoped diagnostic audit
 #'
+#' @description
+#' `csdg_audit()` is the earlier audit interface of the package. It applies the criteria that the user supplies in
+#' [csdg_config()]; for example, it judges the stability of held-out PFI (G5) by the median pairwise top-k Jaccard
+#' agreement across resampling iterations against a cutoff that the user sets (`stability$min_top_k_overlap`). The
+#' default criteria of the article are those of [csdg_check()] and [csdg_assess()], and new analyses start from the
+#' analysis-first interface: [csdg_fit()], [csdg_importance()], a claim such as [claim_relies_mainly()],
+#' [csdg_check()], and [csdg_assess()] (`vignette("exploratory_workflow", package = "mlr3autoiml")`).
+#'
 #' Derives the gate plan of the claim ([csdg_gate_plan()]) and computes the diagnostics of the gates in the plan:
 #' held-out performance (G1), dependence and observed support (G2), calibration (G3a), decision curves (G3b),
 #' cross-validated local fidelity (G4), stability of held-out PFI (G5), comparison with similarly accurate models
@@ -301,6 +298,7 @@ NULL
 #' `"open"` until the researcher records it with [csdg_evidence_record()]; [csdg_claim_report()] accepts such
 #' records.
 #'
+#' @details
 #' Individual gate errors are retained in the report card so that one failure does not erase other diagnostic
 #' evidence.
 #'
@@ -345,10 +343,6 @@ NULL
 #' (origin `"retrospective_exploratory"`) is labeled "(exploratory)".
 #' `csdg_export()` writes an atomic audit bundle containing cards, gate evidence, provenance, uncertainty
 #' boundaries, and an MD5 manifest. No aggregate score is computed.
-#' The columns `applicable`, `applicability`, `materiality`, `adjudication_basis`, and `claim_consequence` of the
-#' report card and `decision` (an alias of `assessment`), `decision_basis` (an alias of `assessment_basis`),
-#' `met_gates`, `not_met_gates`, and `unresolved_gates` of the claim report are deprecated aliases kept for one
-#' release for compatibility with versions up to 0.1.5, which stored the assessment under the name `decision`.
 #'
 #' @param x A `CSDGResult`, gate result, or supported evidence object.
 #' @param path Parent export directory.

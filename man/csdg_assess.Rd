@@ -14,8 +14,9 @@ csdg_assess(x, note = NULL)
 \value{
 A \code{CSDGAssessment} list with \code{claim}, \code{check}, \code{assessment} (\code{"met"}, \code{"not_met"}, or \code{"unresolved"}),
 \code{label} (for example \code{"met (exploratory)"}), \code{decisive} (the contradicted required rows if any, otherwise the
-open ones), \code{also_open}, \code{hints}, \code{decision_options}, \code{report} (a few sentences), \code{adjudication} (the
-\code{\link[=csdg_adjudicate_claim]{csdg_adjudicate_claim()}} result), and \code{note}.
+open ones), \code{also_open}, \code{hints}, \code{decision_options}, \code{report} (a few sentences, ending with the notes of the
+check if it has them), \code{range_note} (the note on the calibrated range, or \code{NULL}), \code{category_note} (the note on
+predictors entered as categories, or \code{NULL}), \code{adjudication} (the \code{\link[=csdg_adjudicate_claim]{csdg_adjudicate_claim()}} result), and \code{note}.
 \code{as.data.table()} returns one row for reports.
 Each call is added to the claim log (\code{\link[=csdg_claim_log]{csdg_claim_log()}}).
 }
@@ -29,9 +30,25 @@ inspected and is established only after a test on new data with \code{\link[=csd
 The report names each decisive property by its check and gate, for example "Content (G2)" or "Procedure (G2)";
 for a claim that is not met or unresolved, it adds the other open properties and, where the results suggest one,
 the closest claim that the averages satisfy (exploratory, to be checked before it is reported).
+The top-k claim on the predictors of a relies-mainly claim is not suggested if a comparison that keeps the content
+from being supported lies within a pair of predictors with pairwise \eqn{R^2} of at least \code{dependence_r2} and the
+tie rule decides that comparison the same way for the top-k claim (by the same ratio comparison for a claimed factor
+of at most 2, or as open under the scope \code{"all"} or with \code{tie_decision = "open"}; see \code{\link[=csdg_check]{csdg_check()}}).
+If the content is open because a difference is negligible (its whole interval lies within the smallest relevant
+difference of zero), the options include the equivalence claim, a new claim whose criterion is that the interval
+lies within that margin.
 
 G0b (measurement and data) is open until the researcher judges it with \code{\link[=csdg_judge]{csdg_judge()}}; if it is the only open
 property, the report says that the computed properties are supported.
+
+If the check holds a note on the calibrated range (\code{details$range_note}) or a note on predictors entered as
+categories (\code{details$category_note}; see \code{\link[=csdg_check]{csdg_check()}} for both), the report ends with it, so that the printed
+assessment and the exported one (\code{\link[=csdg_export_assessment]{csdg_export_assessment()}}) carry it; with both, the note on the calibrated range
+comes first.
+The range note refers the analyst to the simulations in Supplement C of the article.
+The note on predictors entered as categories flags a deciding comparison of two such predictors
+whose pairwise \eqn{R^2} lies below the cutoff.
+Neither note changes a status.
 }
 \examples{
 set.seed(1)

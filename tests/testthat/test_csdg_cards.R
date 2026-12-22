@@ -103,44 +103,30 @@ test_that("claim cards accept the scope elements under their article names", {
     use = "scientific description"
   )
   expect_named(claim$scope, mlr3autoiml:::.csdg_scope_elements)
-  expect_identical(claim$scope$model, "several_models")
-  expect_identical(claim$target, "marginal PFI")
-  expect_identical(claim$explanation_design, "independent permutation")
-  expect_identical(claim$analytic_distribution, "Z standard normal")
-  expect_identical(claim$scientific_use, "scientific description")
-  expect_identical(claim$meaning, "model_description")
-  expect_identical(claim$semantics, "fitted_model_description")
-  expect_named(claim$coordinates, mlr3autoiml:::.csdg_claim_coordinates)
-  expect_identical(csdg_claim()$meaning, "model_description")
-  expect_identical(csdg_claim()$model_scope, "fitted_model")
-  expect_identical(csdg_claim(meaning = "causal_claim")$semantics, "causal")
-  expect_error(csdg_claim(quantity = "a", target = "b"), "not both")
-  expect_error(csdg_claim(model = "learner", model_scope = "fitted_model"), "not both")
+  expect_identical(claim$scope, list(
+    quantity = "marginal PFI", model = "several_models", procedure = "independent permutation",
+    data = "Z standard normal", meaning = "model_description", use = "scientific description"
+  ))
+  expect_identical(csdg_claim()$scope$meaning, "model_description")
+  expect_identical(csdg_claim()$scope$model, "fitted_model")
+  expect_identical(csdg_claim(meaning = "causal_claim")$scope$meaning, "causal_claim")
   expect_error(csdg_claim(meaning = "population"), "meaning")
-  expect_identical(csdg_claim(quantity = "a", target = "a")$target, "a")
-  # claim_level is documentary and does not make a claim a population claim.
-  expect_identical(csdg_claim(claim_level = "substantive")$meaning, "model_description")
+  expect_error(csdg_claim(model = "unspecified_model"), "model")
+  expect_identical(csdg_claim(claim_level = "substantive")$scope$meaning, "model_description")
   expect_error(csdg_claim(claim_level = "use"), "claim_level")
 })
 
-test_that("legacy claim values are accepted with deprecation warnings", {
-  mlr3autoiml:::.csdg_reset_deprecations()
-  expect_warning(legacy_model <- csdg_claim(model_scope = "cross_fitted_pipeline"), class = "mlr3autoiml_deprecated")
-  expect_identical(legacy_model$model_scope, "learner")
-  expect_warning(legacy_semantics <- csdg_claim(semantics = "causal"), class = "mlr3autoiml_deprecated")
-  expect_identical(legacy_semantics$meaning, "causal_claim")
-  expect_identical(legacy_semantics$semantics, "causal")
-  expect_error(suppressWarnings(csdg_claim(semantics = "causal", meaning = "model_description")), "contradicts")
-  expect_identical(suppressWarnings(csdg_claim(model_scope = "near_equivalent_models"))$model_scope,
-    "several_models")
-  expect_identical(suppressWarnings(csdg_claim(model_scope = "selected_model"))$model_scope, "fitted_model")
-  expect_identical(suppressWarnings(csdg_claim(model_scope = "model_class"))$model_scope, "several_models")
-  original = csdg_claim(id = "C0", statement = "Original.")
-  expect_warning(
-    revised <- csdg_claim_revision(original, "C1", "Revised.", "C1", "alternative_or_incomparable"),
-    class = "mlr3autoiml_deprecated"
-  )
-  expect_identical(revised$revision_relation, "incomparable")
+test_that("the card schema represents the same scope as a serialized claim", {
+  schema_path = system.file("schema", "csdg-card.schema.json", package = "mlr3autoiml")
+  definition = jsonlite::read_json(schema_path)[["$defs"]]$claim
+  claim = .card_to_list(example_claim(model = "learner", meaning = "population_claim"))
+  expect_setequal(names(claim), names(definition$properties))
+  expect_true(all(unlist(definition$required) %in% names(claim)))
+  scope = definition$properties$scope
+  expect_identical(names(claim$scope), unlist(scope$required))
+  expect_identical(unlist(scope$properties$model$enum), .csdg_model_scopes)
+  expect_identical(unlist(scope$properties$meaning$enum), .csdg_meanings)
+  expect_false(scope$additionalProperties)
 })
 
 test_that("use claims require evidence with the intended users", {
@@ -187,15 +173,15 @@ test_that("claim revisions retain an explicit version relationship", {
   expect_identical(revised$parent_claim_id, original$id)
   expect_identical(revised$claim_version, "C1")
   expect_identical(revised$revision_relation, "narrower")
-  expect_identical(revised$model_scope, "fitted_model")
+  expect_identical(revised$scope$model, "fitted_model")
   expect_identical(revised$scope$quantity, "predictions")
-  expect_named(revised$coordinates, mlr3autoiml:::.csdg_claim_coordinates)
+  expect_identical(revised$scope[names(revised$scope) != "model"], original$scope[names(original$scope) != "model"])
   requantified = csdg_claim_revision(original, "claim_quantity", "New quantity.", "C2", "incomparable",
     quantity = "grouped PFI")
-  expect_identical(requantified$target, "grouped PFI")
+  expect_identical(requantified$scope$quantity, "grouped PFI")
   population = csdg_claim_revision(original, "claim_population", "Population claim.", "C3", "incomparable",
     meaning = "population_claim")
-  expect_identical(population$meaning, "population_claim")
+  expect_identical(population$scope$meaning, "population_claim")
 })
 
 test_that("claim relations cover all six scope elements and do not force an order", {
@@ -233,7 +219,7 @@ test_that("claim relations cover all six scope elements and do not force an orde
   expect_identical(relation$relation, "unchecked")
   expect_identical(relation$scope_relation, "incomparable")
   expect_identical(relation$scope$element, mlr3autoiml:::.csdg_scope_elements)
-  expect_identical(relation$coordinates$coordinate, mlr3autoiml:::.csdg_claim_coordinates)
+  expect_identical(relation$scope[element == "quantity", claim_value], alternative$scope$quantity)
   narrower = csdg_claim_relation(original, alternative,
     coordinate_relations = relations(quantity = "narrower", use = "narrower", procedure = "narrower"),
     rationale = "Every declared change is a restriction for this comparison.")
@@ -255,11 +241,9 @@ test_that("claim-relation schema requires every scope element exactly once", {
   element_rules = schema$properties$scope$allOf
   required_elements = vapply(element_rules, function(rule) rule$contains$properties$element$const, character(1L))
   expect_setequal(required_elements, mlr3autoiml:::.csdg_scope_elements)
-  coordinate_rules = schema$properties$coordinates$allOf
-  required_coordinates = vapply(coordinate_rules, function(rule) {
-    rule$contains$properties$coordinate$const
-  }, character(1L))
-  expect_setequal(required_coordinates, mlr3autoiml:::.csdg_claim_coordinates)
+  expect_setequal(names(schema$properties), unlist(schema$required))
+  expect_identical(unlist(schema$properties$revision_kind$enum), .csdg_revision_kinds)
+  expect_identical(unlist(schema$properties$proposition_relation$enum), .csdg_proposition_relations)
   expect_true(all(vapply(element_rules, function(rule) identical(rule$minContains, 1L), logical(1L))))
   expect_true(all(vapply(element_rules, function(rule) identical(rule$maxContains, 1L), logical(1L))))
   expect_identical(schema$properties$scope$minItems, 6L)
@@ -325,12 +309,11 @@ test_that("claim-relation schema keeps the scope relation and the element relati
     }, logical(1L)))
   }
   make_instance = function(relation, coordinate_relations) {
-    stopifnot(length(coordinate_relations) == length(mlr3autoiml:::.csdg_claim_coordinates))
+    stopifnot(length(coordinate_relations) == length(.csdg_scope_elements))
     list(
       parent_claim_id = "C0",
       claim_id = "C1",
       relation = "unchecked",
-      context_relation = relation,
       scope_relation = relation,
       proposition_relation = "unchecked",
       proposition_rationale = NULL,
@@ -346,18 +329,10 @@ test_that("claim-relation schema keeps the scope relation and the element relati
           relation = coordinate_relations[[index]]
         )
       }),
-      coordinates = lapply(seq_along(coordinate_relations), function(index) {
-        list(
-          coordinate = mlr3autoiml:::.csdg_claim_coordinates[[index]],
-          parent_value = "parent",
-          claim_value = "claim",
-          relation = coordinate_relations[[index]]
-        )
-      }),
       rationale = "Declared comparison."
     )
   }
-  repeated = function(value) rep(value, length(mlr3autoiml:::.csdg_claim_coordinates))
+  repeated = function(value) rep(value, length(.csdg_scope_elements))
 
   valid = list(
     make_instance("same", repeated("same")),
@@ -380,11 +355,11 @@ test_that("claim-relation schema keeps the scope relation and the element relati
   expect_true(all(vapply(valid, schema_accepts_relation, logical(1L))))
   expect_false(any(vapply(invalid, schema_accepts_relation, logical(1L))))
   root_relations = vapply(
-    Filter(function(rule) !is.null(rule[["if"]]$properties$context_relation), schema$allOf),
-    function(rule) rule[["if"]]$properties$context_relation$const,
+    Filter(function(rule) !is.null(rule[["if"]]$properties$scope_relation), schema$allOf),
+    function(rule) rule[["if"]]$properties$scope_relation$const,
     character(1L)
   )
-  expect_setequal(root_relations, mlr3autoiml:::.csdg_claim_relations)
+  expect_setequal(root_relations, .csdg_scope_relations)
 })
 
 test_that("a decision claim that names no decision leaves G0a open", {

@@ -10,23 +10,81 @@
         "id",
         "statement",
         "claim_type",
-        "target",
-        "semantics",
         "population",
-        "analytic_distribution",
-        "model_scope",
         "setting_scope",
-        "scientific_use",
-        "explanation_design",
         "claim_level",
         "use_claim",
         "claim_version",
         "revision_relation",
-        "meaning",
-        "scope",
-        "coordinates"
+        "scope"
       ],
       "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The claim, as it would appear in the article."
+        },
+        "claim_type": {
+          "oneOf": [
+            {
+              "enum": [
+                "predictive_performance",
+                "calibration",
+                "global_explanation",
+                "local_explanation",
+                "subgroup",
+                "model_generalization",
+                "setting_generalization",
+                "decision"
+              ]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "predictive_performance",
+                  "calibration",
+                  "global_explanation",
+                  "local_explanation",
+                  "subgroup",
+                  "model_generalization",
+                  "setting_generalization",
+                  "decision"
+                ]
+              }
+            }
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "population": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "setting_scope": {
+          "type": "string",
+          "minLength": 1
+        },
         "claim_level": {
           "enum": [
             "functional",
@@ -37,6 +95,17 @@
         "use_claim": {
           "type": "boolean"
         },
+        "claim_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent_claim_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
         "revision_relation": {
           "enum": [
             "original",
@@ -46,84 +115,59 @@
             "incomparable"
           ]
         },
-        "coordinates": {
-          "type": "object",
-          "required": [
-            "target",
-            "model_scope",
-            "semantics",
-            "analytic_distribution",
-            "scientific_use",
-            "explanation_design"
+        "intended_users": {
+          "type": [
+            "string",
+            "array",
+            "null"
           ],
-          "additionalProperties": false,
-          "properties": {
-            "target": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            },
-            "model_scope": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            },
-            "semantics": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            },
-            "analytic_distribution": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            },
-            "scientific_use": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            },
-            "explanation_design": {
-              "type": [
-                "string",
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              }
-            }
+          "items": {
+            "type": "string"
           }
         },
-        "statement": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The claim, as it would appear in the article."
+        "action": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "thresholds": {},
+        "consequences": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "subgroup_variables": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "confirmatory": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "provenance": {
           "type": [
@@ -190,21 +234,6 @@
           ],
           "additionalProperties": false
         },
-        "meaning": {
-          "enum": [
-            "model_description",
-            "population_claim",
-            "causal_claim"
-          ]
-        },
-        "model_scope": {
-          "enum": [
-            "fitted_model",
-            "learner",
-            "several_models",
-            "unspecified"
-          ]
-        },
         "scope": {
           "type": "object",
           "required": [
@@ -216,17 +245,114 @@
             "use"
           ],
           "properties": {
-            "quantity": {},
-            "model": {},
-            "procedure": {},
-            "data": {},
-            "meaning": {},
-            "use": {}
+            "quantity": {
+              "type": [
+                "string",
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "model": {
+              "enum": [
+                "fitted_model",
+                "learner",
+                "several_models",
+                "unspecified"
+              ]
+            },
+            "procedure": {
+              "type": [
+                "string",
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "data": {
+              "type": [
+                "string",
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "meaning": {
+              "enum": [
+                "model_description",
+                "population_claim",
+                "causal_claim"
+              ]
+            },
+            "use": {
+              "type": [
+                "string",
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
           },
+          "additionalProperties": false
+        },
+        "completeness": {
+          "type": "object",
+          "properties": {
+            "decision_fields_missing": {
+              "type": [
+                "string",
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "decision_fields_missing"
+          ],
           "additionalProperties": false
         }
       },
-      "additionalProperties": true
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "revision_relation": {
+                "const": "original"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "parent_claim_id": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "parent_claim_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "parent_claim_id"
+            ]
+          }
+        }
+      ]
     },
     "measurement": {
       "type": "object",

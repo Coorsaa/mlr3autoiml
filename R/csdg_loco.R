@@ -19,9 +19,9 @@
 #' directly: [claim_relies_mainly()], [claim_top_k()], and [claim_order()] derive claims from it, whose wording begins
 #' with "In refits without each predictor (LOCO),", and [csdg_check()], [csdg_assess()], and [csdg_confirm()] check
 #' and test them with the same criteria as claims about PFI.
-#' LOCO is computed once per fold, so the Monte Carlo rule does not apply; for learners with random elements (for
-#' example subsampling or internal tuning), the randomness of the refits enters the fold values and thus the
-#' corrected interval.
+#' LOCO is computed once per fold, so it has no Monte Carlo error and the Monte Carlo rule does not apply; for
+#' learners with random elements (for example subsampling or internal tuning), the randomness of the refits enters
+#' the fold values and thus the corrected interval.
 #' The cost is one refit per learner, fold, and predictor or group.
 #'
 #' @param fits A [csdg_fit()] result.

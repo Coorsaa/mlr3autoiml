@@ -50,7 +50,8 @@ task = as_task_regr(data.frame(item_1 = z, item_2 = z, y = z), target = "y", id 
 model_using = function(item) {
   as_learner(po("select", selector = selector_name(item), id = paste0("use_", item)) %>>% lrn("regr.lm"))
 }
-fits = csdg_fit(task, list(A = model_using("item_1"), B = model_using("item_2")), folds = 5,
+models = list(A = model_using("item_1"), B = model_using("item_2"))
+fits = csdg_fit(task, models, folds = 5,
   measure = "regr.mse", labels = c(A = "model A", B = "model B"), seed = 1)
 imp = csdg_importance(fits, repetitions = 20, groups = list(both_items = c("item_1", "item_2")),
   strata = list(item_1 = z, item_2 = z), seed = 2)
@@ -80,11 +81,16 @@ res_both
 ```
 
 ```{r assert-both, include = FALSE}
-stopifnot(identical(res_both$assessment, "not_met"), "G6a" %in% res_both$decisive$gate)
+stopifnot(identical(res_both$assessment, "not_met"), "G6a" %in% res_both$decisive$gate,
+  all(c("content", "minimum_importance") %in% res_both$decisive$check),
+  identical(res_both$check$details$content$B$margins$status, "contradicted"),
+  identical(res_both$check$details$content$B$margins$tie_rule, "ratio"))
 ```
 
-The claim is `r txt(res_both$label)`: it covers both models, so its content is checked for each under G6a, and
-model B reverses the ordering.
+The claim is `r txt(res_both$label)`: it covers both models, so its content and the minimum importance of item 1 are
+checked for each under G6a. The two items predict each other exactly, so their comparison falls under the tie rule
+(see below), which decides it by the ratio criterion: in model B, item 2 has more than twice the PFI of item 1, so the
+order is contradicted, and item 1, with PFI 0, also falls below the minimum importance.
 
 ## The qualifier is needed
 
@@ -118,16 +124,60 @@ res_revised
 ```
 
 ```{r assert-revised, include = FALSE}
-stopifnot(identical(res_revised$assessment, "met"))
+holding = chk_revised$details$content$A$margins$holding_factor
+stopifnot(identical(res_revised$assessment, "met"),
+  identical(chk_revised$details$content$A$margins$tie_rule, "ratio"),
+  identical(chk_revised$details$content$A$margins$se_factor, 3), holding > 3,
+  grepl(sprintf("(holding factor %.2f)", holding), chk_revised$details$range_note, fixed = TRUE),
+  endsWith(res_revised$report, chk_revised$details$range_note))
 ```
 
-The revised claim is `r txt(res_revised$label)`. Model B's reversal is context, because the claim no longer covers
-model B, and the grouped PFI measures reliance on the pair rather than ordering its members.
+The revised claim is `r txt(res_revised$label)`. The two items predict each other exactly (R^2^ = 1), so the
+comparison between them falls under the tie rule: a learner that chooses between exchangeable items may favor either
+of them, and folds that share most of their training data do not show how arbitrary the choice is. The tie rule
+therefore decides the comparison by the ratio criterion, as a comparison of a relies-mainly claim with the standard
+error tripled: the order is supported only if the PFI of item 1 exceeds twice that of item 2, as it does here (about
+2 versus 0). With a smaller lead, the comparison would be open, and new data would settle it only if one item had at
+least twice the PFI of the other. Model B's reversal is context, because the claim no longer covers model B, and the
+grouped PFI measures reliance on the pair; a claim about the pair is not affected by the choice.
+
+Within correlated pairs, the defaults are calibrated by simulation up to about 1,000 cases. This comparison decides
+the claim with 10,000 observations, so the check prints a note with its holding factor, the largest factor of the
+standard error at which its status holds: `r txt(formatC(holding, digits = 2, format = "f"))` (column
+`holding_factor` of `chk_revised$details$content$A$comparisons`); the report of the assessment ends with the same
+note. If the holding factor falls below the factor needed in a comparable simulation, treat the comparison as
+open. When no simulation is comparable, report that the comparison falls outside the calibrated range (Supplement C
+of the article). The analyst makes this decision when reporting the result.
+
+## The revised claim on new data
+
+We test the exploratory claim on a new sample, keeping the criteria fixed. To ensure that each model uses
+the same item as before, we reuse the two learner specifications and fit them to the new data. The strata
+come from the new sample.
+
+```{r claim-new}
+set.seed(2)
+z_new = rnorm(10000)
+task_new = as_task_regr(data.frame(item_1 = z_new, item_2 = z_new, y = z_new), target = "y",
+  id = "numerical_example_new")
+fits_new = csdg_fit(task_new, models, folds = 5,
+  measure = "regr.mse", labels = c(A = "model A", B = "model B"), seed = 1)
+imp_new = csdg_importance(fits_new, repetitions = 20, groups = list(both_items = c("item_1", "item_2")),
+  strata = list(item_1 = z_new, item_2 = z_new), seed = 2)
+res_new = csdg_confirm(chk_revised, imp_new)
+res_new
+```
+
+```{r assert-new, include = FALSE}
+stopifnot(identical(res_new$assessment, "met"), identical(res_new$label, "met (tested on new data)"))
+```
+
+The claim is `r txt(res_new$label)`.
 
 ## Further reading
 
 In the article's variant with items of different reliability, the model that uses the more reliable item has the
-larger PFI, although both items measure the same `Z`; importance can then reflect the reliability of a measure
-rather than the relevance of its construct. Analysts who record claims, scopes, and evidence by hand, for example
+larger PFI, although both items measure the same `Z`; importance can then reflect the reliability of a measure, and
+the relevance of the construct is the same for both items. Analysts who record claims, scopes, and evidence by hand, for example
 for a claim stated before the analysis, find the record functions in `?csdg_claim`, `?csdg_evidence_record`,
 `?csdg_adjudicate_claim`, and `?csdg_claim_relation`.

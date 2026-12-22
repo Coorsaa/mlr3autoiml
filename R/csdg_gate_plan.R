@@ -82,9 +82,6 @@
   typical_diagnostic = "Randomized, quasi-experimental, or adjustment-based identification"
 )
 
-# Kept for code that expects the two-column catalog of earlier versions.
-.gate_catalog = function() .gate_registry()[, .(gate_id, gate_name)]
-
 #' The 12 gates of CSDG
 #'
 #' Returns the gate registry of Table 3 of the article: for each gate, its identifier, name, area, evidence
@@ -121,18 +118,9 @@ csdg_gate_registry = function(include_causal_design = FALSE) {
   )
 }
 
-.csdg_claim_meaning = function(claim) {
-  meaning = claim$meaning
-  if (is.null(meaning)) {
-    semantics = claim$semantics %||% "fitted_model_description"
-    meaning = if (semantics %in% c("causal", "recourse")) "causal_claim" else "model_description"
-  }
-  meaning
-}
+.csdg_claim_meaning = function(claim) claim$scope$meaning
 
-.csdg_claim_model = function(claim) {
-  .csdg_map_legacy(claim$model_scope %||% "fitted_model", .csdg_legacy_model_scopes, "Model value", warn = FALSE)
-}
+.csdg_claim_model = function(claim) claim$scope$model
 
 #' Derive the required properties of a claim (gate plan)
 #'
@@ -168,8 +156,8 @@ csdg_gate_registry = function(include_causal_design = FALSE) {
 #' @return A `CSDGGatePlan` data table with one row per gate and the columns `gate_id`, `gate_name`, `area`,
 #'   `evidence_question`, `required_if`, `required`, `plan_role` (`"required"`, `"context"`, or `"not_required"`),
 #'   `evidence_role` (`"required_property"` or `"context"`), `trigger` (a claim-specific reason),
-#'   `typical_diagnostic`, and `required_components`, plus the legacy columns `applicable` (equal to `required`) and
-#'   `applicability`. The attribute `causal_design_required` is `TRUE` for a causal claim.
+#'   `typical_diagnostic`, `required_components`, `applicable`, and `applicability`.
+#' The attribute `causal_design_required` is `TRUE` for a causal claim.
 #' @examples
 #' claim = csdg_claim(
 #'   id = "both_models",

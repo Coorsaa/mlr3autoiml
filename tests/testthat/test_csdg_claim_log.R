@@ -5,8 +5,8 @@ test_that("the claim log records claims, checks, assessments, and tests on new d
     "learners", "task_id", "n_rows", "n_features", "data_hash", "origin", "result"))
   imp = make_importance_fixture(labels = c(m1 = "XGBoost"))
   claim = claim_relies_mainly(imp, k = 2)
-  res = csdg_assess(csdg_check(claim, imp))
-  conf = csdg_confirm(csdg_check(claim, imp, judgments = g0b_judged()), make_importance_fixture(data_hash = "new_data"))
+  res = csdg_assess(check_fixture(claim, imp))
+  conf = csdg_confirm(check_fixture(claim, imp, judgments = g0b_judged()), make_importance_fixture(data_hash = "new_data"))
   log = csdg_claim_log()
   expect_identical(log$function_name, c("claim_relies_mainly", "csdg_check", "csdg_assess", "csdg_check",
     "csdg_confirm"))

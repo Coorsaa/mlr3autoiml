@@ -25,6 +25,8 @@
 #' Passing a `CSDGImportance` result as `x` extends it: marginal PFI is reused, and only added groups and
 #' conditioned predictors are computed, with the repetitions and seed of `x`; the result equals a fresh call with all
 #' settings.
+#' Results from [as_csdg_importance()] lack the permutation seed.
+#' To compute grouped or conditional PFI after an import, start a fresh run with `csdg_importance(x$fits, ...)`.
 #'
 #' @param x A [csdg_fit()] result, or a `CSDGImportance` result to extend; for the methods, a `CSDGImportance`
 #'   object.
@@ -47,7 +49,7 @@
 #'   learner).
 #'   `print()` shows, per learner, the improvement and the default minimum importance of [csdg_check()] (1% of the
 #'   improvement) in loss units, and per predictor the mean PFI with its corrected 95% interval.
-#' @seealso [csdg_fit()], [claim_relies_mainly()], [csdg_check()]
+#' @seealso [as_csdg_importance()] for existing xplainfi scores, [csdg_fit()], [claim_relies_mainly()], [csdg_check()]
 #' @examples
 #' set.seed(1)
 #' n = 200
@@ -64,6 +66,9 @@ csdg_importance = function(x, repetitions = 20L, groups = NULL, conditional = NU
   assert_multi_class(x, c("CSDGFits", "CSDGImportance"), .var.name = "x")
   if (inherits(x, "CSDGLoco")) .csdg_stop("`x` is a csdg_loco() result; pass the csdg_fit() result to compute PFI.")
   if (inherits(x, "CSDGImportance")) {
+    if (!is.null(x$imported_from)) {
+      .csdg_stop("Imported PFI cannot be extended. Use csdg_importance(x$fits, ...) for a fresh permutation run.")
+    }
     supplied = c(repetitions = !missing(repetitions), batch_size = !missing(batch_size), seed = !missing(seed))
     if (any(supplied)) {
       .csdg_stop(paste("When extending a result, %s %s taken from it; call csdg_importance(imp$fits, ...) to",
@@ -510,17 +515,22 @@ format.CSDGImportance = function(x, k = 2L, n = 6L, learner = NULL, width = getO
       sprintf("Folds in top %d: folds in which the predictor has one of the %d largest %s values (print(x, k = )).", k,
         k, q)
     },
-    sprintf(paste("Intervals are reported descriptively. The minimum importance, the default criterion of",
-      "csdg_check(), is given in %s units, because %s values are not parts of the improvement."), loss_label, q)
+    sprintf(paste("Intervals are reported descriptively; csdg_check() doubles their standard errors before it",
+      "decides a property. The minimum importance, the default criterion of csdg_check(), is given in %s units,",
+      "because %s values are not parts of the improvement."), loss_label, q)
   )
   c(lines, vapply(notes, .csdg_wrap, character(1L), width = width, USE.NAMES = FALSE))
 }
 
-# Corrected resampled 95% intervals of the mean of every row of `summary`.
+# Corrected resampled 95% intervals of the mean of every row of `summary` (descriptive, standard error not widened;
+# with repeated cross-validation, K - 1 degrees of freedom for K folds per repetition).
 .csdg_summary_intervals = function(x) {
   fits = x$fits
+  shape = .csdg_resampling_shape(fits)
+  folds_per_repetition__ = if (shape$repetitions > 1L) shape$folds
   x$fold_pfi[, {
-    ci = csdg_learner_pfi_interval(importance[order(iteration)], n_train = fits$n_train, n_test = fits$n_test)
+    ci = csdg_learner_pfi_interval(importance[order(iteration)], n_train = fits$n_train, n_test = fits$n_test,
+      folds = folds_per_repetition__)
     list(lower = ci$lower, upper = ci$upper)
   }, by = .(learner, feature_group, type)]
 }
@@ -537,7 +547,8 @@ print.CSDGImportance = function(x, k = 2L, n = 6L, learner = NULL, width = getOp
 #' @param level For `as.data.table()`: `"summary"` (one row per learner, predictor or group, and type), `"fold"`
 #'   (one row per fold), `"performance"` (held-out losses per fold), or `"improvement"` (per learner).
 #' @param interval For `as.data.table()` with `level = "summary"`: if `TRUE`, adds the corrected resampled 95%
-#'   interval of each mean PFI ([csdg_learner_pfi_interval()]), reported descriptively.
+#'   interval of each mean PFI ([csdg_learner_pfi_interval()]), reported descriptively; [csdg_check()] doubles its
+#'   standard error before it decides a property.
 #' @export
 as.data.table.CSDGImportance = function(x, keep.rownames = FALSE, ...,
                                         level = c("summary", "fold", "performance", "improvement"),

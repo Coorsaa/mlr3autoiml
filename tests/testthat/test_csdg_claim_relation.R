@@ -3,8 +3,8 @@ same_context = function() {
 }
 
 test_that("opposite PFI propositions do not become identical through matching contexts", {
-  parent = csdg_claim(id = "pfi_a", statement = "PFI(A) exceeds PFI(B).", target = "PFI(A) versus PFI(B)")
-  claim = csdg_claim(id = "pfi_b", statement = "PFI(A) is smaller than PFI(B).", target = parent$target)
+  parent = csdg_claim(id = "pfi_a", statement = "PFI(A) exceeds PFI(B).", quantity = "PFI(A) versus PFI(B)")
+  claim = csdg_claim(id = "pfi_b", statement = "PFI(A) is smaller than PFI(B).", quantity = parent$scope$quantity)
   unchecked = csdg_claim_relation(parent, claim, same_context(), "The comparison context is unchanged.")
   declared = csdg_claim_relation(
     parent, claim, same_context(), "The comparison context is unchanged.",
@@ -13,7 +13,6 @@ test_that("opposite PFI propositions do not become identical through matching co
   )
 
   expect_identical(unchecked$scope_relation, "same")
-  expect_identical(unchecked$context_relation, "same")
   expect_identical(unchecked$scope$element, mlr3autoiml:::.csdg_scope_elements)
   expect_identical(unchecked$relation, "unchecked")
   expect_identical(unchecked$semantic_status, "unchecked")
@@ -112,28 +111,21 @@ test_that("claim lineage preserves provenance without retrospectively inheriting
   expect_error(csdg_claim(provenance = provenance), "valid YYYY-MM-DD")
 })
 
-test_that("legacy element names, relation values, and revision kinds are mapped with warnings", {
-  parent = csdg_claim(id = "legacy_parent", statement = "The parent claim.")
-  claim = csdg_claim(id = "legacy_claim", statement = "The revised claim.")
-  legacy = setNames(rep("same", 6L), mlr3autoiml:::.csdg_claim_coordinates)
-  legacy[["target"]] = "alternative_or_incomparable"
-  mlr3autoiml:::.csdg_reset_deprecations()
-  relation = suppressWarnings(csdg_claim_relation(parent, claim, legacy, "Legacy declaration.",
-    proposition_relation = "alternative_or_incomparable", proposition_rationale = "Different question.",
-    revision_kind = "estimand_change"))
-  expect_identical(relation$scope[element == "quantity", relation], "incomparable")
-  expect_identical(relation$revision_kind, "change_of_question")
-  expect_identical(relation$proposition_relation, "incomparable")
-  expect_identical(relation$coordinates$coordinate, mlr3autoiml:::.csdg_claim_coordinates)
-  mlr3autoiml:::.csdg_reset_deprecations()
-  messages = character()
-  withCallingHandlers(csdg_claim_relation(parent, claim, legacy, "Legacy declaration."),
-    mlr3autoiml_deprecated = function(w) {
-      messages <<- c(messages, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    })
-  expect_true(any(grepl("Scope element name \"target\"", messages, fixed = TRUE)))
-  expect_true(any(grepl("alternative_or_incomparable", messages, fixed = TRUE)))
+test_that("scope comparisons require unique names and follow the order of the six elements", {
+  parent = csdg_claim(id = "original", data = "All countries")
+  claim = csdg_claim(id = "subgroup", data = "Denmark")
+  elements = same_context()
+  elements[["data"]] = "narrower"
+  relation = csdg_claim_relation(parent, claim, rev(elements), "Denmark is one of the countries.")
+  expect_identical(relation$scope$element, .csdg_scope_elements)
+  expect_identical(relation$scope[element == "data", parent_value], "All countries")
+  expect_identical(relation$scope[element == "data", claim_value], "Denmark")
+  expect_identical(relation$scope_relation, "narrower")
+  expect_identical(relation$relation, "unchecked")
+  expect_error(csdg_claim_relation(parent, claim, c(elements, data = "same"), "Duplicate."), "exactly once")
+  expect_error(csdg_claim_relation(parent, claim, unname(elements), "Missing names."), "every scope element")
+  elements[["data"]] = "uncertain"
+  expect_error(csdg_claim_relation(parent, claim, elements, "Unknown comparison."), "coordinate_relations")
 })
 
 test_that("a restriction without entailment narrows the scope and does not follow from its predecessor", {
@@ -146,18 +138,9 @@ test_that("a restriction without entailment narrows the scope and does not follo
     revision_kind = "restriction_without_entailment"), "does not follow")
   expect_error(csdg_claim_relation(parent, claim, same_context(), "Nothing narrows.",
     revision_kind = "restriction_without_entailment"), "narrows the scope")
-  mlr3autoiml:::.csdg_reset_deprecations()
-  expect_warning(
-    relation <- csdg_claim_relation(parent, claim, narrower, "The subgroup is part of the sample.",
-      revision_kind = "scope_restriction"),
-    class = "mlr3autoiml_deprecated"
-  )
+  relation = csdg_claim_relation(parent, claim, narrower, "The subgroup is part of the sample.",
+    revision_kind = "restriction_without_entailment")
   expect_identical(relation$revision_kind, "restriction_without_entailment")
-  mlr3autoiml:::.csdg_reset_deprecations()
-  expect_warning(
-    relation <- csdg_claim_relation(parent, claim, narrower, "The subgroup is part of the sample.",
-      revision_kind = "context_restriction"),
-    class = "mlr3autoiml_deprecated"
-  )
-  expect_identical(relation$revision_kind, "restriction_without_entailment")
+  expect_identical(relation$scope_relation, "narrower")
+  expect_identical(relation$semantic_status, "unchecked")
 })

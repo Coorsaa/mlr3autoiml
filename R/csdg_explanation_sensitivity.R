@@ -25,8 +25,7 @@
 #'   learner.
 #'   Kendall's tau-b, strict reversals among all feature-group pairs, and top-k Jaccard similarity compare each
 #'   candidate ranking with the ranking of the explained learner.
-#'   Columns whose names end in `_from_focal` or `_vs_focal` refer to the explained learner; the names are kept for
-#'   compatibility with earlier versions.
+#'   Columns whose names end in `_from_focal` or `_vs_focal` refer to the explained learner.
 #' @examples
 #' candidates = data.frame(
 #'   learner_name = c("explained", "alternative"),

@@ -35,8 +35,7 @@ Two tolerance fractions distinguish distance from the best score from deteriorat
 learner.
 Kendall's tau-b, strict reversals among all feature-group pairs, and top-k Jaccard similarity compare each
 candidate ranking with the ranking of the explained learner.
-Columns whose names end in \verb{_from_focal} or \verb{_vs_focal} refer to the explained learner; the names are kept for
-compatibility with earlier versions.
+Columns whose names end in \verb{_from_focal} or \verb{_vs_focal} refer to the explained learner.
 }
 \description{
 Compares the performance and complete feature-group ranking of each accepted model with those of the explained

@@ -12,16 +12,13 @@ new_gate_result = function(
     criterion = NULL,
     criterion_source = NULL,
     criterion_rationale = NULL,
-    materiality = "not_applicable",
     adjudication_basis = NULL,
-    claim_consequence = "none",
     rationale = NULL,
     error = NULL,
     started_at = NULL,
     completed_at = .now_utc()) {
   .assert_choice(gate_id, .csdg_gate_ids, "gate_id")
   .assert_scalar_string(status, "status")
-  status = .csdg_map_legacy(status, .csdg_legacy_statuses, "Gate status")
   .assert_choice(status, .csdg_gate_statuses, "status")
   .assert_scalar_string(summary, "summary")
   availability = availability %||% switch(
@@ -56,8 +53,6 @@ new_gate_result = function(
   }
   .assert_choice(availability, .csdg_evidence_availability, "availability")
   .assert_choice(result_direction, .csdg_result_directions, "result_direction")
-  .assert_choice(materiality, .csdg_materiality, "materiality")
-  .assert_choice(claim_consequence, .csdg_claim_consequences, "claim_consequence")
   if (!is.null(adjudication_basis)) {
     .assert_choice(adjudication_basis, .csdg_adjudication_bases, "adjudication_basis")
   }
@@ -89,9 +84,7 @@ new_gate_result = function(
       criterion = criterion,
       criterion_source = criterion_source,
       criterion_rationale = criterion_rationale,
-      materiality = materiality,
       adjudication_basis = adjudication_basis,
-      claim_consequence = claim_consequence,
       rationale = rationale %||% summary,
       error = error,
       started_at = started_at,
@@ -153,8 +146,8 @@ print.CSDGClaim = function(x, ...) {
   cat("<CSDGClaim>", x$id, "\n")
   cat("  Statement:", x$statement, "\n")
   cat("  Types:", paste(x$claim_type, collapse = ", "), "\n")
-  cat("  Model:", x$model_scope, "\n")
-  cat("  Meaning:", x$meaning %||% "model_description", "\n")
+  cat("  Model:", x$scope$model, "\n")
+  cat("  Meaning:", x$scope$meaning, "\n")
   invisible(x)
 }
 
@@ -163,9 +156,9 @@ print.CSDGClaim = function(x, ...) {
 print.CSDGClaimRelation = function(x, ...) {
   cat("<CSDGClaimRelation>", x$parent_claim_id, "->", x$claim_id, "\n")
   cat("  Claim relation:", x$relation, "\n")
-  cat("  Scope relation:", x$scope_relation %||% x$context_relation, "\n")
+  cat("  Scope relation:", x$scope_relation, "\n")
   cat("  Revision kind:", x$revision_kind, "\n")
-  print(x$scope %||% x$coordinates, ...)
+  print(x$scope, ...)
   invisible(x)
 }
 

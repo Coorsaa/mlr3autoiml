@@ -26,15 +26,18 @@ test_that("new typed metadata remain arrays in JSON exports, including singleton
   expect_identical(jsonlite::read_json(path)$provenance$evidence_ids, list())
 })
 
-test_that("the claim-card schema admits exactly its required context coordinates", {
+test_that("the claim-card schema admits exactly its six scope elements", {
   path = system.file("schema", "csdg-card.schema.json", package = "mlr3autoiml")
   schema = jsonlite::read_json(path, simplifyVector = FALSE)
-  coordinates = schema[["$defs"]]$claim$properties$coordinates
-  expect_setequal(names(coordinates$properties), unlist(coordinates$required))
-  expect_false(coordinates$additionalProperties)
-  expect_true(all(vapply(coordinates$properties, function(rule) {
-    all(c("string", "array", "null") %in% unlist(rule$type))
-  }, logical(1L))))
+  scope = schema[["$defs"]]$claim$properties$scope
+  expect_setequal(unlist(scope$required), .csdg_scope_elements)
+  expect_setequal(names(scope$properties), .csdg_scope_elements)
+  expect_false(scope$additionalProperties)
+  expect_setequal(unlist(scope$properties$model$enum), .csdg_model_scopes)
+  expect_setequal(unlist(scope$properties$meaning$enum), .csdg_meanings)
+  for (name in c("quantity", "procedure", "data", "use")) {
+    expect_setequal(unlist(scope$properties[[name]]$type), c("string", "array", "null"))
+  }
 })
 
 test_that("adjudication gate identifiers round trip as arrays and scope remains explicit", {
@@ -45,9 +48,8 @@ test_that("adjudication gate identifiers round trip as arrays and scope remains 
   on.exit(unlink(path))
   .write_json(list(evidence = unclass(record), adjudication = unclass(result)), path)
   restored = jsonlite::read_json(path, simplifyVector = FALSE)
-  expect_identical(restored$adjudication$unresolved_gate_ids, list("G2"))
   expect_identical(restored$adjudication$open_gate_ids, list("G2"))
-  expect_identical(restored$adjudication$blocking_gate_ids, list())
+  expect_identical(restored$adjudication$contradicted_gate_ids, list())
   expect_identical(restored$adjudication$decision_options, list("revise", "withhold"))
   expect_identical(restored$adjudication$claim_applicable, TRUE)
   expect_identical(restored$adjudication$applicability_source, "explicit")

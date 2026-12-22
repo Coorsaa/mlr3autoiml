@@ -199,7 +199,7 @@ refits the learner in each fold, the fold average estimates learner PFI (the lea
 the given size); the value of one fold describes that fitted model. \code{strata} restricts the permutation to rows
 with the same stratum value (for example, a conditional permutation given another item). Use
 \code{\link[=csdg_learner_pfi_interval]{csdg_learner_pfi_interval()}} for the corrected resampled interval of a learner average and
-\code{\link[=csdg_pfi_mc_difference]{csdg_pfi_mc_difference()}} for the Monte Carlo rule.
+\code{\link[=csdg_pfi_mc_difference]{csdg_pfi_mc_difference()}} for the Monte Carlo error of a difference.
 }
 \section{Local surrogate}{
 

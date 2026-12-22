@@ -96,8 +96,10 @@ test_that("a LOCO margin fails a fold without Monte Carlo error", {
   folds = chk$details$stability$m1$folds
   expect_identical(folds$class[[3L]], "fails")
   expect_equal(folds$threshold[[3L]], 0)
-  expect_identical(chk$table[check == "stability", status], "contradicted")
+  # The failing fold is reported; the shortfall leaves stability open.
+  expect_identical(chk$table[check == "stability", status], "open")
   expect_match(chk$table[check == "stability", observation], "1 fails by at least the smallest relevant difference")
+  expect_match(chk$table[check == "stability", observation], "the shortfall does not contradict the claim")
 })
 
 test_that("a LOCO ranking claim compares every other predictor and names LOCO", {
@@ -106,8 +108,41 @@ test_that("a LOCO ranking claim compares every other predictor and names LOCO", 
   comparisons = chk$details$content$m1$comparisons
   expect_identical(comparisons$versus, c("b", "c", "d"))
   expect_identical(unique(comparisons$mc_threshold), 0)
-  expect_identical(comparisons$status, c("contradicted", "supported", "supported"))
+  # a - 2 b is -0.10 on average; with the standard error doubled, the reversal is inconclusive.
+  expect_identical(comparisons$status, c("open", "supported", "supported"))
+  expect_true(all(is.na(comparisons$mc_ratio)))
+  expect_false(grepl("Monte Carlo standard error", chk$table[check == "content", observation]))
   res = csdg_assess(chk)
-  expect_identical(res$assessment, "not_met")
+  expect_identical(res$assessment, "unresolved")
   expect_match(res$hints, "a has 1.50 times the LOCO of the largest other predictor \\(claimed: 2\\)")
+  plain = csdg_check(claim_relies_mainly(imp, k = 1), imp, judgments = g0b_judged(), se_factor = 1)
+  expect_identical(plain$details$content$m1$comparisons$status, c("contradicted", "supported", "supported"))
+  # LOCO has no Monte Carlo error, so the default Monte Carlo rule does not apply.
+  default = csdg_check(claim_relies_mainly(imp, k = 1), imp, judgments = g0b_judged())
+  expect_identical(default$criteria$mc_precision, 0.1)
+  expect_identical(default$details$content$m1$comparisons$status, comparisons$status)
+  expect_false(grepl("Monte Carlo rule", default$table[check == "content", criterion]))
+})
+
+test_that("a LOCO comparison of two predictors that predict each other uses the factor 3", {
+  imp = loco_fixture()
+  imp$fits$task = factor_task()
+  r2_ab = pair_r2_of(imp$fits$task, "a", "b")
+  chk = csdg_check(claim_top_k(imp, k = 1), imp, judgments = g0b_judged())
+  comparisons = chk$details$content$m1$comparisons
+  expect_identical(comparisons$versus, c("b", "c", "d"))
+  expect_identical(comparisons$se_factor, c(3, 2, 2))
+  expect_equal(comparisons$pair_r2[[1L]], r2_ab, tolerance = 1e-10)
+  expect_equal(comparisons$lower[[1L]], comparisons$estimate[[1L]] - stats::qt(0.975, 3) * 3 * comparisons$se[[1L]])
+  # The rule for dependent predictors does not apply to LOCO, also with the scope "all".
+  everything = csdg_check(claim_top_k(imp, k = 1), imp, judgments = g0b_judged(), dependence_scope = "all")
+  expect_false(any(everything$details$content$m1$comparisons$reason == "dependent_pair"))
+  expect_false(grepl("dependent predictors", everything$table[check == "content", criterion], fixed = TRUE))
+  expect_match(chk$table[check == "content", criterion], "the standard error is tripled", fixed = TRUE)
+  expect_identical(format(chk)[[3L]], sprintf("Standard error tripled (R^2 of at least .16): a versus b (R^2 = %s).",
+    .csdg_r(r2_ab)))
+  # se_factor_dependent = se_factor gives the intervals of a single factor.
+  same = csdg_check(claim_top_k(imp, k = 1), imp, judgments = g0b_judged(), se_factor_dependent = 2)
+  reference = csdg_check(claim_top_k(loco_fixture(), k = 1), loco_fixture(), judgments = g0b_judged())
+  expect_equal(same$details$content$m1$comparisons$lower, reference$details$content$m1$comparisons$lower)
 })

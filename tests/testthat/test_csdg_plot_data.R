@@ -545,7 +545,7 @@ test_that("gate-status plots support single reports and multi-study matrices", {
   single = data.table::data.table(
     gate_id = c("G0a", "G1", "G2"),
     gate_name = c("Claim", "Performance", "Structure"),
-    status = c("met", "unresolved", "not_applicable")
+    status = c("supported", "open", "not_required")
   )
   single_plot = csdg_plot_data(
     single,
@@ -561,7 +561,6 @@ test_that("gate-status plots support single reports and multi-study matrices", {
     rev(as.character(levels(single_plot$data$gate_label__))),
     c("G2 - Structure", "G1 - Performance", "G0a - Claim")
   )
-  # Stored report cards of versions up to 0.1.5 use legacy statuses; they are shown with the current labels.
   expect_setequal(single_plot$data$status_label, c("Supported", "Open", "Not required"))
   current = data.table::data.table(
     gate_id = c("G0a", "G1", "G2", "G5"),
@@ -582,7 +581,7 @@ test_that("gate-status plots support single reports and multi-study matrices", {
   expect_identical(csdg_plot_data(report_style, type = "gate_status")$data[gate_id == "G1", status_label], "Context")
 
   matrix = data.table::CJ(study = c("SHILD", "PISA"), gate_id = c("G1", "G2"))
-  matrix[, status := c("met", "unresolved", "not_met", "error")]
+  matrix[, status := c("supported", "open", "contradicted", "error")]
   matrix_plot = csdg_plot_data(
     matrix,
     type = "gate_status",
@@ -893,7 +892,7 @@ test_that("explicit monochrome styles remain identifiable without color", {
   expect_true(all(importance_built$data[[3L]]$shape == 21L))
 
   gate_status = data.table::CJ(study = c("SHILD", "PISA"), gate_id = c("G1", "G2"))
-  gate_status[, status := c("met", "unresolved", "not_met", "error")]
+  gate_status[, status := c("supported", "open", "contradicted", "error")]
   gate_status_built = ggplot2::ggplot_build(csdg_plot_data(
     gate_status,
     type = "gate_status",

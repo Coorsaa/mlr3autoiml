@@ -13,15 +13,9 @@ csdg_claim(
   id = "primary_claim",
   statement = NULL,
   claim_type = "predictive_performance",
-  target = NULL,
-  semantics = NULL,
   unit = NULL,
   population = NULL,
-  analytic_distribution = NULL,
-  model_scope = "fitted_model",
   setting_scope = "analytic_sample",
-  scientific_use = NULL,
-  explanation_design = NULL,
   claim_level = "substantive",
   use_claim = FALSE,
   claim_version = "C0",
@@ -36,11 +30,11 @@ csdg_claim(
   notes = NULL,
   provenance = NULL,
   quantity = NULL,
+  model = "fitted_model",
   procedure = NULL,
   data = NULL,
-  meaning = NULL,
-  use = NULL,
-  ...
+  meaning = "model_description",
+  use = NULL
 )
 
 csdg_measurement(
@@ -101,19 +95,9 @@ the article.}
 \code{"local_explanation"}, \code{"subgroup"}, \code{"model_generalization"}, \code{"setting_generalization"}, \code{"decision"}.
 Together with the scope, they determine the gate plan (\code{\link[=csdg_gate_plan]{csdg_gate_plan()}}).}
 
-\item{semantics}{Deprecated (0.1.5): use \code{meaning}. Legacy values \code{"fitted_model_description"} and
-\code{"hypothetical_model_query"} correspond to \code{meaning = "model_description"}, and \code{"causal"} and \code{"recourse"} to
-\code{"causal_claim"}.}
-
 \item{unit}{Unit of observation or inference.}
 
 \item{population}{Population that the data element refers to.}
-
-\item{model_scope}{Model: one fitted model, a learner, or several learners (\code{"fitted_model"}, \code{"learner"},
-\code{"several_models"}, or \code{"unspecified"}). A learner is an algorithm with fixed settings and preprocessing;
-fitting it to data yields a fitted model. The dots alias \code{model} is accepted. Legacy values
-(\code{"selected_model"}, \code{"cross_fitted_pipeline"}, \code{"near_equivalent_models"}, \code{"model_class"}) are mapped with
-a deprecation warning.}
 
 \item{setting_scope}{Setting of the claim: \code{"analytic_sample"} (the sampled setting) or a description of other
 cohorts, sites, countries, or times that the claim extends to.}
@@ -141,7 +125,7 @@ relation of each scope element and whether the revised claim follows from its pr
 
 \item{subgroup_variables}{Prespecified variables for subgroup auditing.}
 
-\item{confirmatory}{Legacy documentary flag for prospective specification; it does not establish valid confirmation.}
+\item{confirmatory}{Whether the claim was specified prospectively. The flag does not establish confirmation.}
 
 \item{notes}{Free-text notes.}
 
@@ -153,15 +137,15 @@ exploratory), or \code{"independently_confirmed"} (later tested on new data).
 Independent confirmation requires evidence identifiers; metadata cannot establish independence by itself.
 \code{NULL} means not recorded, and revisions do not inherit provenance automatically.}
 
-\item{quantity, target}{For \code{csdg_claim()}, the quantity: which quantity (estimand) does the claim interpret?
-\code{target} is its legacy name. For \code{csdg_explanation()}, \code{target} is the explained model output (for example,
-the predicted probability).}
+\item{quantity}{The quantity (estimand) that the claim interprets.}
 
-\item{procedure, explanation_design}{Procedure: how is the quantity estimated (estimator)?
-\code{explanation_design} is the legacy name.}
+\item{model}{A fitted model, a learner, or several learners (\code{"fitted_model"}, \code{"learner"},
+\code{"several_models"}, or \code{"unspecified"}). A learner is an algorithm with fixed settings and preprocessing;
+fitting it to data yields a fitted model.}
 
-\item{data, analytic_distribution}{Data: which sample, measures, and preprocessing? \code{analytic_distribution} is the
-legacy name.}
+\item{procedure}{How the quantity is estimated.}
+
+\item{data}{The sample, measures, and preprocessing.}
 
 \item{meaning}{Meaning: model description, population claim, or causal claim (\code{"model_description"},
 \code{"population_claim"}, \code{"causal_claim"}; default \code{"model_description"}). A population claim uses the model to
@@ -169,11 +153,7 @@ learn how predictors relate to the outcome in the population that the sample rep
 population claim about what would happen if a predictor changed. The meaning is never inferred from
 \code{claim_level}.}
 
-\item{use, scientific_use}{Use: what will the claim be used for? \code{scientific_use} is the legacy name.}
-
-\item{...}{Explicit documented aliases for card constructors.
-
-Unknown top-level fields supplied to \code{csdg_config()} are rejected.}
+\item{use}{Intended use of the claim.}
 
 \item{outcome}{Outcome name and measurement information.}
 
@@ -199,9 +179,15 @@ Unknown top-level fields supplied to \code{csdg_config()} are rejected.}
 
 \item{clusters}{Clustering variables, if any.}
 
+\item{...}{Explicit documented aliases for card constructors.
+
+Unknown top-level fields supplied to \code{csdg_config()} are rejected.}
+
 \item{method_ids}{Controlled explanation-method identifiers.}
 
 \item{scope}{Global and/or local explanation scope.}
+
+\item{target}{The explained model output, such as the predicted probability.}
 
 \item{feature_groups}{Named groups of features for grouped diagnostics.}
 
@@ -235,9 +221,6 @@ CSDG criteria have no universal substantive defaults and require a recorded sour
 used to judge a property.
 }
 \details{
-\code{csdg_claim()} accepts each scope element under its name in the article (\code{quantity}, \code{model}, \code{procedure},
-\code{data}, \code{meaning}, \code{use}) or under the legacy field name of versions up to 0.1.5 (\code{target}, \code{model_scope},
-\code{explanation_design}, \code{analytic_distribution}, \code{semantics}, \code{scientific_use}); supplying both names with
-different values is an error. The card stores the elements in \code{scope} (in the order of the article) and, for
-compatibility, in the legacy fields.
+The \code{scope} of a claim contains six elements in the order used in the article
+(quantity, model, procedure, data, meaning, and use).
 }

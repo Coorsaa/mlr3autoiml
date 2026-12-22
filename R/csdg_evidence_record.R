@@ -1,27 +1,11 @@
 .csdg_evidence_availability = c("complete", "incomplete", "unavailable", "not_applicable")
 .csdg_result_directions = c("supports", "challenges", "mixed", "descriptive", "not_evaluated")
-.csdg_materiality = c("not_materialized", "materialized", "not_applicable")
 .csdg_adjudication_bases = c(
   "prespecified_claim_specific_criterion",
   "substantive_adjudication",
   "claim_relevant_sensitivity",
   "other_transparent_rule"
 )
-.csdg_claim_consequences = c(
-  "none",
-  "retain_exact_claim",
-  "revise_claim",
-  "exact_claim_not_retained",
-  "unresolved"
-)
-# Property status implied by a legacy claim consequence.
-.csdg_consequence_statuses = c(
-  retain_exact_claim = "supported",
-  revise_claim = "contradicted",
-  exact_claim_not_retained = "contradicted",
-  unresolved = "open"
-)
-.csdg_legacy_evidence_roles = c("necessary_requirement", "potential_defeater", "graded_support", "descriptive_context")
 
 .validate_evidence_criterion = function(criterion, source, rationale) {
   if (is.null(criterion)) {
@@ -60,8 +44,14 @@
 #' * `"established_counterevidence"`: a demonstrated problem, such as a coding error or leakage shown to affect the
 #'   result. It bears on the required property named by `gate_id` and sets that property to contradicted.
 #' * `"unresolved_threat"`: a specific and plausible but unquantified problem, such as predictor selection on the same
-#'   data outside the cross-validation. It sets the threatened property (`gate_id`) to open unless that property is
-#'   contradicted.
+#'   data outside the cross-validation. It sets the threatened property (`gate_id`) to open.
+#'   Evidence on which an unresolved threat bears cannot contradict a property, as in the article: by default
+#'   (`bears_on_contrary_evidence = TRUE`), the threat bears on the evidence recorded for its property, so the property
+#'   is open even if a required-property entry contradicts it.
+#'   With `bears_on_contrary_evidence = FALSE`, the threat bears on the property but not on the evidence against it,
+#'   which can then still contradict the property; for example, optimism from predictor selection outside the
+#'   cross-validation does not explain a held-out performance that is too poor.
+#'   Established counterevidence always contradicts its property.
 #' * `"context"`: everything else. It is reported but never changes the assessment.
 #'
 #' For each required property, the record states the property, the criterion that decides whether it holds, the
@@ -72,15 +62,6 @@
 #' The package records these entries and applies the decision rule in [csdg_adjudicate_claim()]; the researcher sets
 #' the criteria and states the relevance of each observation.
 #' A documented entry is not independently validated merely because its fields are complete.
-#'
-#' Versions up to 0.1.5 used the roles `"necessary_requirement"`, `"potential_defeater"`, `"graded_support"`, and
-#' `"descriptive_context"` and a `claim_consequence`. These are still accepted with a deprecation warning:
-#' `"necessary_requirement"` becomes a required property; a `"potential_defeater"` with `materiality =
-#' "materialized"` becomes established counterevidence, one that is not materialized but records the consequence
-#' `"unresolved"` becomes an unresolved threat, and any other becomes context; `"graded_support"` and
-#' `"descriptive_context"` become context. A consequence on a context entry is ignored with a warning; it no longer
-#' changes the assessment (in 0.1.5, an `"unresolved"` consequence on a `"graded_support"` record left the claim
-#' unresolved). See `inst/MIGRATION_0_1_6.md`.
 #'
 #' @param gate_id Gate of the required property: one of the 12 gate identifiers, or `"CD"` for the causal design that
 #'   a causal claim requires (not a gate). For counterevidence and threats, the property they bear on.
@@ -96,11 +77,7 @@
 #'   `"qualitative"`).
 #' @param criterion_source Source of a supplied criterion.
 #' @param criterion_rationale Rationale linking a supplied criterion to the claim and its use.
-#' @param materiality Deprecated documentary field of versions up to 0.1.5 (`"materialized"` for counterevidence);
-#'   default `"not_applicable"`.
 #' @param adjudication_basis Optional documentary basis for established counterevidence.
-#' @param claim_consequence Deprecated (0.1.5). If given together with `status`, it must agree with it; on an entry
-#'   that is not a required property it is ignored.
 #' @param rationale Rationale of the entry.
 #' @param varied_component Optional nonempty character vector naming what varied.
 #' @param held_constant Optional nonempty character vector naming what was held fixed.
@@ -115,9 +92,12 @@
 #' @param status Status of a required property: `"supported"`, `"contradicted"`, or `"open"`. If `NULL`, it is
 #'   derived from `availability` and `result_direction` (complete and supporting: supported; complete and
 #'   challenging: contradicted; otherwise open). Only a required property has a status.
+#' @param bears_on_contrary_evidence For an unresolved threat: whether it bears on the evidence against the threatened
+#'   property, so that this evidence cannot contradict it (`TRUE`, the default when `NULL`), or only on the property
+#'   (`FALSE`). Only an unresolved threat takes this field.
 #'
-#' @return A `CSDGEvidenceRecord` list. It stores `role`, `status`, the observation fields, and, for an entry created
-#'   with a legacy role, `legacy_role`.
+#' @return A `CSDGEvidenceRecord` containing the role, status, observation, and, for an unresolved threat,
+#'   `bears_on_contrary_evidence`.
 #' @examples
 #' csdg_evidence_record(
 #'   "G6a", TRUE, "required_property", status = "contradicted",
@@ -133,7 +113,8 @@
 #'   "G1", TRUE, "unresolved_threat",
 #'   rationale = "The optimism was not quantified; a nested analysis would resolve it.",
 #'   required_property = "Held-out performance is not inflated by predictor selection.",
-#'   observation = "Predictors were selected on the same data outside the cross-validation."
+#'   observation = "Predictors were selected on the same data outside the cross-validation.",
+#'   bears_on_contrary_evidence = FALSE
 #' )
 #' @export
 csdg_evidence_record = function(
@@ -145,9 +126,7 @@ csdg_evidence_record = function(
     criterion = NULL,
     criterion_source = NULL,
     criterion_rationale = NULL,
-    materiality = NULL,
     adjudication_basis = NULL,
-    claim_consequence = "none",
     rationale,
     varied_component = NULL,
     held_constant = NULL,
@@ -157,15 +136,17 @@ csdg_evidence_record = function(
     required_property = NULL,
     observation = NULL,
     relevance_to_proposition = NULL,
-    status = NULL) {
+    status = NULL,
+    bears_on_contrary_evidence = NULL) {
   .csdg_evidence_record_impl(
     gate_id = gate_id, applicable = applicable, role = role, availability = availability,
     result_direction = result_direction, criterion = criterion, criterion_source = criterion_source,
-    criterion_rationale = criterion_rationale, materiality = materiality, adjudication_basis = adjudication_basis,
-    claim_consequence = claim_consequence, rationale = rationale, varied_component = varied_component,
+    criterion_rationale = criterion_rationale, adjudication_basis = adjudication_basis,
+    rationale = rationale, varied_component = varied_component,
     held_constant = held_constant, same_estimand = same_estimand, same_estimand_rationale = same_estimand_rationale,
     invariance_claimed = invariance_claimed, required_property = required_property, observation = observation,
-    relevance_to_proposition = relevance_to_proposition, status = status
+    relevance_to_proposition = relevance_to_proposition, status = status,
+    bears_on_contrary_evidence = bears_on_contrary_evidence
   )
 }
 
@@ -178,9 +159,7 @@ csdg_evidence_record = function(
     criterion = NULL,
     criterion_source = NULL,
     criterion_rationale = NULL,
-    materiality = NULL,
     adjudication_basis = NULL,
-    claim_consequence = "none",
     rationale,
     varied_component = NULL,
     held_constant = NULL,
@@ -191,44 +170,15 @@ csdg_evidence_record = function(
     observation = NULL,
     relevance_to_proposition = NULL,
     status = NULL,
-    legacy_role = NULL,
-    warn = TRUE) {
+    bears_on_contrary_evidence = NULL) {
   assert_choice(gate_id, .csdg_requirement_ids, .var.name = "gate_id")
   assert_flag(applicable, .var.name = "applicable")
   assert_string(role, min.chars = 1L, .var.name = "role")
   assert_string(rationale, min.chars = 1L, .var.name = "rationale")
-  claim_consequence = claim_consequence %||% "none"
-  assert_choice(claim_consequence, .csdg_claim_consequences, .var.name = "claim_consequence")
-  if (!is.null(materiality)) assert_choice(materiality, .csdg_materiality, .var.name = "materiality")
   if (!is.null(status)) assert_choice(status, .csdg_property_statuses, .var.name = "status")
-  if (!is.null(legacy_role)) assert_choice(legacy_role, .csdg_legacy_evidence_roles, .var.name = "legacy_role")
+  assert_flag(bears_on_contrary_evidence, null.ok = TRUE, .var.name = "bears_on_contrary_evidence")
 
-  # Map the roles of versions up to 0.1.5.
-  if (role %in% .csdg_legacy_evidence_roles) {
-    legacy_role = role
-    if (identical(role, "potential_defeater") && applicable && is.null(materiality)) {
-      materiality = "not_materialized"
-    }
-    role = switch(
-      role,
-      necessary_requirement = "required_property",
-      potential_defeater = if (identical(materiality, "materialized")) {
-        "established_counterevidence"
-      } else if (applicable && identical(claim_consequence, "unresolved")) {
-        "unresolved_threat"
-      } else {
-        "context"
-      },
-      "context"
-    )
-    if (warn) .csdg_deprecate(legacy_role, role, "Evidence role")
-  }
   assert_choice(role, .csdg_evidence_roles, .var.name = "role")
-  legacy = !is.null(legacy_role)
-  if (warn && !identical(claim_consequence, "none")) {
-    .csdg_deprecate(claim_consequence, "status", "claim_consequence")
-  }
-  materiality = materiality %||% "not_applicable"
 
   availability = availability %||% if (!applicable) {
     "not_applicable"
@@ -293,12 +243,6 @@ csdg_evidence_record = function(
     if (!identical(result_direction, "not_evaluated")) {
       .csdg_stop("A nonapplicable gate must use `result_direction = \"not_evaluated\"`.")
     }
-    if (!identical(materiality, "not_applicable")) {
-      .csdg_stop("A nonapplicable gate must use `materiality = \"not_applicable\"`.")
-    }
-    if (!identical(claim_consequence, "none")) {
-      .csdg_stop("A nonapplicable gate cannot change the assessment; use `claim_consequence = \"none\"`.")
-    }
     if (!is.null(status)) {
       .csdg_stop("A nonapplicable gate has no property status; omit `status`.")
     }
@@ -311,15 +255,8 @@ csdg_evidence_record = function(
   if (!is.null(status) && !identical(role, "required_property")) {
     .csdg_stop("Only a required property has a `status`; counterevidence, threats, and context do not.")
   }
-  if (identical(materiality, "materialized") && !identical(role, "established_counterevidence")) {
-    .csdg_stop("Only established counterevidence can be `materialized`.")
-  }
-
   if (identical(role, "required_property") && applicable) {
-    if (!identical(materiality, "not_applicable")) {
-      .csdg_stop("A required property has no materiality state; use `materiality = \"not_applicable\"`.")
-    }
-    status = .csdg_required_property_status(status, availability, result_direction, claim_consequence)
+    status = .csdg_required_property_status(status, availability, result_direction)
   } else if (identical(role, "established_counterevidence")) {
     if (!applicable) .csdg_stop("Established counterevidence must be applicable to the claim.")
     if (!identical(availability, "complete")) {
@@ -328,17 +265,7 @@ csdg_evidence_record = function(
     if (!result_direction %in% c("challenges", "mixed")) {
       .csdg_stop("Established counterevidence must challenge the claim or provide mixed evidence.")
     }
-    if (!claim_consequence %in% c("none", "revise_claim", "exact_claim_not_retained")) {
-      .csdg_stop("Established counterevidence contradicts a required property; it cannot retain the claim.")
-    }
-    if (legacy) {
-      if (is.null(adjudication_basis)) {
-        .csdg_stop("A materialized potential defeater requires `adjudication_basis`.")
-      }
-      if (identical(claim_consequence, "none")) {
-        .csdg_stop("A materialized potential defeater must revise the claim or prevent retention of the exact claim.")
-      }
-    } else if (!chain_complete) {
+    if (!chain_complete) {
       .csdg_stop(
         "Established counterevidence requires required_property, observation, and relevance_to_proposition."
       )
@@ -348,27 +275,15 @@ csdg_evidence_record = function(
     if (identical(result_direction, "supports")) {
       .csdg_stop("An unresolved threat cannot support the claim.")
     }
-    if (!claim_consequence %in% c("none", "unresolved")) {
-      .csdg_stop("An unresolved threat leaves its property open; it cannot revise or retain the claim.")
-    }
-    if (!legacy && (is.null(required_property) || is.null(observation))) {
+    if (is.null(required_property) || is.null(observation)) {
       .csdg_stop("An unresolved threat requires `required_property` (the threatened property) and `observation`.")
     }
-  } else if (identical(role, "context") && !identical(claim_consequence, "none")) {
-    ignorable = identical(legacy_role, "graded_support") &&
-      claim_consequence %in% c("retain_exact_claim", "unresolved")
-    if (!ignorable) {
-      if (identical(legacy_role, "potential_defeater")) {
-        .csdg_stop("A nonmaterialized potential defeater cannot revise or reject the exact claim.")
-      }
-      .csdg_stop("Context never changes the assessment; use `claim_consequence = \"none\"`.")
-    }
-    if (warn) {
-      .csdg_warn_once(
-        "context consequence",
-        "claim_consequence is ignored for context and no longer changes the assessment (mlr3autoiml 0.1.6)."
-      )
-    }
+    # By default, the threat bears on the evidence against its property (the precedence of the article).
+    bears_on_contrary_evidence = bears_on_contrary_evidence %||% TRUE
+  }
+
+  if (!is.null(bears_on_contrary_evidence) && !identical(role, "unresolved_threat")) {
+    .csdg_stop("Only an unresolved threat has `bears_on_contrary_evidence`.")
   }
 
   constrains_claim = identical(status, "contradicted") || identical(role, "established_counterevidence")
@@ -389,9 +304,7 @@ csdg_evidence_record = function(
       criterion = criterion,
       criterion_source = criterion_source,
       criterion_rationale = criterion_rationale,
-      materiality = materiality,
       adjudication_basis = adjudication_basis,
-      claim_consequence = claim_consequence,
       rationale = rationale,
       varied_component = varied_component,
       held_constant = held_constant,
@@ -402,7 +315,7 @@ csdg_evidence_record = function(
       observation = observation,
       relevance_to_proposition = relevance_to_proposition,
       status = if (identical(role, "required_property") && applicable) status else NULL,
-      legacy_role = legacy_role,
+      bears_on_contrary_evidence = bears_on_contrary_evidence,
       variation_status = if (variation_recorded) "documented_not_verified" else "not_recorded",
       proposition_linkage = if (chain_complete) "documented_not_verified" else "not_recorded"
     ),
@@ -410,12 +323,8 @@ csdg_evidence_record = function(
   )
 }
 
-.csdg_required_property_status = function(status, availability, result_direction, claim_consequence) {
-  implied = .csdg_consequence_statuses[claim_consequence]
+.csdg_required_property_status = function(status, availability, result_direction) {
   if (!is.null(status)) {
-    if (!identical(claim_consequence, "none") && !identical(unname(implied), status)) {
-      .csdg_stop("`claim_consequence = \"%s\"` disagrees with `status = \"%s\"`.", claim_consequence, status)
-    }
     if (identical(status, "supported") &&
         (!identical(availability, "complete") || !identical(result_direction, "supports"))) {
       .csdg_stop("A supported property requires complete evidence with `result_direction = \"supports\"`.")
@@ -427,40 +336,13 @@ csdg_evidence_record = function(
     return(status)
   }
   complete = identical(availability, "complete")
-  switch(
-    claim_consequence,
-    retain_exact_claim = {
-      if (!complete || !identical(result_direction, "supports")) {
-        .csdg_stop("`retain_exact_claim` requires complete supporting evidence on a required property.")
-      }
-      "supported"
-    },
-    exact_claim_not_retained = {
-      if (!complete || !identical(result_direction, "challenges")) {
-        .csdg_stop("`exact_claim_not_retained` requires complete evidence that challenges a required property.")
-      }
-      "contradicted"
-    },
-    revise_claim = {
-      if (!complete || !result_direction %in% c("challenges", "mixed")) {
-        .csdg_stop("`revise_claim` requires complete challenging or mixed evidence on a required property.")
-      }
-      "contradicted"
-    },
-    unresolved = {
-      if (complete && identical(result_direction, "challenges")) {
-        .csdg_stop("A complete challenging required property cannot record an unresolved claim consequence.")
-      }
-      "open"
-    },
-    if (complete && identical(result_direction, "supports")) {
-      "supported"
-    } else if (complete && identical(result_direction, "challenges")) {
-      "contradicted"
-    } else {
-      "open"
-    }
-  )
+  if (complete && identical(result_direction, "supports")) {
+    "supported"
+  } else if (complete && identical(result_direction, "challenges")) {
+    "contradicted"
+  } else {
+    "open"
+  }
 }
 
 #' Apply the decision rule to one claim
@@ -470,6 +352,10 @@ csdg_evidence_record = function(
 #' a claim is `"not_met"` if at least one required property is contradicted, including by established
 #' counterevidence; otherwise it is `"unresolved"` if at least one required property is open, including through an
 #' unresolved threat, or if no required property was supplied; otherwise it is `"met"`.
+#' Evidence on which an unresolved threat bears cannot contradict a property: a threat with
+#' `bears_on_contrary_evidence = TRUE` (the default) leaves its property open even if a required-property entry
+#' contradicts it, and one with `bears_on_contrary_evidence = FALSE` leaves it open unless such an entry contradicts
+#' it; established counterevidence always contradicts its property.
 #' Favorable results never offset a contradicted property, and context never changes the assessment.
 #' A met claim is retained; a claim that is not met or unresolved is revised or withheld (`decision_options`).
 #'
@@ -482,8 +368,8 @@ csdg_evidence_record = function(
 #'
 #' `"met"` holds relative to the listed required properties; it is not a certificate that every relevant property
 #' was identified. The label `"not_applicable"` is reserved for a claim that the researcher explicitly places outside
-#' the evaluation, with a rationale (`claim_applicable = FALSE`). For compatibility, an omitted `claim_applicable`
-#' means `TRUE` and is recorded as `"legacy_default"`.
+#' the evaluation, with a rationale (`claim_applicable = FALSE`). An omitted `claim_applicable`
+#' means `TRUE` and is recorded as `"default"`.
 #'
 #' @param evidence A list of `CSDGEvidenceRecord` objects; an empty list supplies no evidence.
 #' @param claim_applicable Whether the claim itself is within the evaluation.
@@ -496,11 +382,7 @@ csdg_evidence_record = function(
 #'   and `"withhold"`; the researcher takes the decision), the
 #'   table `properties` (gate, status, source, rationale), the gate identifiers of contradicted and open properties,
 #'   of counterevidence, threats, and context, `claim_applicable`, `applicability_source`,
-#'   `applicability_rationale`, `proposition_linkage`, and `rationale`. `blocking_gate_ids` and
-#'   `unresolved_gate_ids` are kept as aliases of the contradicted and open gate identifiers.
-#'   `decision` is a deprecated alias of `assessment` (versions up to 0.1.5 stored the assessment under this name);
-#'   it will be removed in a later release. Use `assessment` for met, not met, or unresolved, and `decision_options`
-#'   for retain, revise, or withhold.
+#'   `applicability_rationale`, `proposition_linkage`, and `rationale`.
 #' @examples
 #' supported = csdg_evidence_record(
 #'   "G5", TRUE, "required_property", status = "supported",
@@ -515,13 +397,13 @@ csdg_evidence_record = function(
 #' @export
 csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, applicability_rationale = NULL,
                                  plan = NULL) {
-  applicability_source = if (missing(claim_applicable)) "legacy_default" else "explicit"
+  applicability_source = if (missing(claim_applicable)) "default" else "explicit"
   assert_list(evidence, .var.name = "evidence")
   assert_flag(claim_applicable, .var.name = "claim_applicable")
   assert_string(applicability_rationale, min.chars = 1L, null.ok = claim_applicable,
     .var.name = "applicability_rationale")
-  applicability_rationale = applicability_rationale %??% if (applicability_source == "legacy_default") {
-    "The backward-compatible default treats the claim as in scope; gate applicability does not decide scope."
+  applicability_rationale = applicability_rationale %??% if (applicability_source == "default") {
+    "The claim is in scope by default. Gate applicability does not determine claim scope."
   } else {
     "The caller explicitly designated the claim as in scope."
   }
@@ -622,7 +504,12 @@ csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, app
       )
     }
     threats = c(threats, gate_id)
-    if (!identical(properties[[gate_id]]$status, "contradicted")) {
+    # Evidence on which an unresolved threat bears cannot contradict a property: a threat that bears on the evidence
+    # against its property leaves it open even if a required-property entry contradicts it; established
+    # counterevidence still contradicts it.
+    current = properties[[gate_id]]
+    bears = !isFALSE(record$bears_on_contrary_evidence)
+    if (!identical(current$status, "contradicted") || (bears && !identical(current$source, "counterevidence"))) {
       set_property(gate_id, "open", "threat", record$rationale)
     }
   }
@@ -664,12 +551,12 @@ csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, app
 
 .csdg_revalidate_evidence_record = function(record) {
   required = c("gate_id", "applicable", "role", "availability", "result_direction", "criterion",
-    "criterion_source", "criterion_rationale", "materiality", "adjudication_basis", "claim_consequence", "rationale")
+    "criterion_source", "criterion_rationale", "adjudication_basis", "rationale")
   missing_fields = setdiff(required, names(record))
   if (length(missing_fields)) {
     .csdg_stop("Evidence record is missing required field(s): %s.", paste(missing_fields, collapse = ", "))
   }
-  arguments = setdiff(names(formals(.csdg_evidence_record_impl)), "warn")
+  arguments = names(formals(.csdg_evidence_record_impl))
   allowed = c(arguments, "variation_status", "proposition_linkage")
   if (any(!names(record) %in% allowed)) {
     .csdg_stop("Evidence record contains unsupported field(s): %s.",
@@ -677,7 +564,7 @@ csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, app
   }
   values = unclass(record)[intersect(names(record), arguments)]
   values = values[!vapply(values, is.null, logical(1L))]
-  do.call(.csdg_evidence_record_impl, c(values, list(warn = FALSE)))
+  do.call(.csdg_evidence_record_impl, values)
 }
 
 .csdg_property_table = function(properties) {
@@ -706,9 +593,6 @@ csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, app
   structure(
     list(
       assessment = decision,
-      # Deprecated alias of `assessment`, kept for compatibility with versions up to 0.1.5; the decision itself
-      # (retain, revise, or withhold) is taken by the researcher from `decision_options`.
-      decision = decision,
       decision_options = switch(decision, met = "retain", not_applicable = character(), c("revise", "withhold")),
       claim_applicable = claim_applicable,
       applicability_source = applicability_source,
@@ -720,8 +604,6 @@ csdg_adjudicate_claim = function(evidence = list(), claim_applicable = TRUE, app
       counterevidence_gate_ids = sort_ids(counterevidence),
       threat_gate_ids = sort_ids(threats),
       context_gate_ids = sort_ids(context),
-      blocking_gate_ids = contradicted,
-      unresolved_gate_ids = open,
       rationale = rationale
     ),
     class = c("CSDGClaimAdjudication", "list")

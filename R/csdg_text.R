@@ -34,6 +34,27 @@
   }, character(1L), USE.NAMES = FALSE)
 }
 
+# Holding factors with two decimals and a thousands separator, as in the note on the calibrated range (22.99); Inf
+# and NA as in the column holding_factor.
+.csdg_holding_num = function(x) {
+  vapply(x, function(v) {
+    if (is.na(v)) return("NA")
+    if (!is.finite(v)) return(as.character(v))
+    formatC(v, format = "f", digits = 2L, big.mark = ",")
+  }, character(1L), USE.NAMES = FALSE)
+}
+
+# Standard errors with two significant digits and without scientific notation, so that small Monte Carlo standard
+# errors are not rounded to 0: 0.064, 0.0043, 0.00025.
+.csdg_se_num = function(x) {
+  vapply(x, function(v) {
+    if (is.na(v)) return("NA")
+    if (!is.finite(v)) return(as.character(v))
+    if (v == 0) return("0")
+    sub("[.]$", "", formatC(signif(v, 2L), digits = 2L, format = "fg", flag = "#"))
+  }, character(1L), USE.NAMES = FALSE)
+}
+
 .csdg_pct = function(x) {
   vapply(x, function(v) {
     if (is.na(v)) return("NA")
@@ -88,6 +109,16 @@
   sub("^0\\.", ".", sprintf("%.*f", digits, x))
 }
 
+# Values of R^2 below a cutoff, without the leading zero: two decimals, or three or four where two would round a value
+# up to the cutoff (.157 below .16, not .16).
+.csdg_r2_below = function(x, cutoff) {
+  vapply(x, function(v) {
+    digits = 2L
+    while (digits < 4L && as.numeric(sprintf("%.*f", digits, v)) >= cutoff - 1e-12) digits = digits + 1L
+    sub("^0\\.", ".", sprintf("%.*f", digits, v))
+  }, character(1L), USE.NAMES = FALSE)
+}
+
 .csdg_task_type_label = function(task_type) {
   if (identical(task_type, "classif")) "binary classification" else "regression"
 }
@@ -118,9 +149,8 @@
   if (identical(task_type, "classif")) "the probability scale" else "the scale of the outcome"
 }
 
-# Quantity of an importance result: "pfi" for csdg_importance(), "loco" for csdg_loco(); results of versions before
-# 0.3.0 carry no quantity and are PFI.
-.csdg_quantity = function(imp) imp$quantity %||% "pfi"
+# Distinguish the two importance measures when deriving a claim.
+.csdg_quantity = function(imp) imp$quantity
 
 .csdg_is_loco = function(imp) identical(.csdg_quantity(imp), "loco")
 
@@ -130,7 +160,7 @@
 .csdg_single_type = function(imp) if (.csdg_is_loco(imp)) "loco" else "marginal"
 
 # A direction claim states that the predictions rise or fall (`monotone = TRUE`, the default) or only that they differ
-# between the two percentiles. Claims of earlier versions have no `monotone` field; their wording states a rise or fall.
+# between the two percentiles.
 .csdg_is_monotone = function(claim) !identical(claim$monotone, FALSE)
 
 # Word of the claimed direction: "rise" or "fall", or "higher" or "lower" for a claim about the two percentiles.
@@ -154,15 +184,91 @@
 
 .csdg_squash = function(texts) lapply(texts, function(text) if (is.character(text)) gsub("\\s+", " ", text) else text)
 
+# A factor of the standard error in words: "doubled" (2), "tripled" (3), or "multiplied by 2.5".
+.csdg_factor_phrase = function(se_factor) {
+  if (isTRUE(all.equal(se_factor, 2))) return("doubled")
+  if (isTRUE(all.equal(se_factor, 3))) return("tripled")
+  sprintf("multiplied by %s", format(se_factor))
+}
+
+# How the corrected interval is widened, for criteria: "" (se_factor 1), " with doubled standard error" (2),
+# " with tripled standard error" (3), or " with the standard error multiplied by 1.5"; `plural` for several
+# intervals.
+.csdg_se_factor_text = function(se_factor, plural = FALSE) {
+  if (isTRUE(all.equal(se_factor, 1))) return("")
+  noun = if (plural) "standard errors" else "standard error"
+  if (isTRUE(all.equal(se_factor, 2)) || isTRUE(all.equal(se_factor, 3))) {
+    return(sprintf(" with %s %s", .csdg_factor_phrase(se_factor), noun))
+  }
+  sprintf(" with the %s multiplied by %s", noun, format(se_factor))
+}
+
+# The standard error of an interval after its factor: "standard error 0.032", "standard error doubled to 0.064",
+# "standard error tripled to 0.096", or "standard error multiplied by 1.5 to 0.048" (with `with = TRUE`, "with the
+# standard error doubled to 0.064"); `se` is the corrected standard error before the factor.
+.csdg_se_phrase = function(se, se_factor, with = FALSE) {
+  value = .csdg_se_num(se_factor * se)
+  if (isTRUE(all.equal(se_factor, 1))) return(sprintf("standard error %s", value))
+  sprintf("%sstandard error %s to %s", if (with) "with the " else "", .csdg_factor_phrase(se_factor), value)
+}
+
+# The interval rule for two predictors that predict each other, as a sentence of a criterion: "For two predictors
+# that predict each other with R^2 of at least .16, the standard error is tripled."; "" if the factor
+# `se_factor_dependent` does not apply (no task data, or a factor not above `se_factor`).
+.csdg_dependent_factor_text = function(view) {
+  base = view$se_factor %||% 1
+  dependent = view$se_factor_dependent %||% base
+  if (is.null(view$pair_r2) || dependent <= base + 1e-12) return("")
+  sprintf("For two predictors that predict each other with R^2 of at least %s, the standard error is %s.",
+    .csdg_cutoff(view$se_factor_r2 %||% 0.16), .csdg_factor_phrase(dependent))
+}
+
+# The sentence that states the interval of a content row, its standard error after its factor, and the Monte Carlo
+# standard error next to it (PFI only): "Corrected 95% interval, with the standard error doubled to 0.064; Monte Carlo
+# standard error 0.0043." A comparison whose factor is `se_factor_dependent` names the R^2 of its two predictors. For
+# a ranking claim with several comparisons, the standard errors of the weakest one, and the number of `comparisons`
+# with the factor `se_factor_dependent`.
+.csdg_se_note = function(row, criteria, mc, several = FALSE, comparisons = NULL) {
+  base = criteria$se_factor %||% 1
+  row_factor = row$se_factor %||% base
+  level = .csdg_pct_value(criteria$level)
+  mc_text = if (mc && !is.na(row$mc_se)) sprintf("Monte Carlo standard error %s", .csdg_se_num(row$mc_se)) else NULL
+  pair_r2 = row$pair_r2 %||% NA_real_
+  r2_text = if (row_factor > base + 1e-12 && !is.na(pair_r2)) {
+    sprintf(" (R^2 = %s of one predictor on the other)", .csdg_r(pair_r2))
+  } else {
+    ""
+  }
+  if (several) {
+    widened = if (isTRUE(all.equal(base, 1))) "" else
+      sprintf(", with the standard errors %s", .csdg_factor_phrase(base))
+    factors = comparisons$se_factor %||% numeric()
+    n_dependent = sum(factors > base + 1e-12, na.rm = TRUE)
+    if (n_dependent > 0L) {
+      dependent = sprintf("%s for %d %s of predictors with R^2 of at least %s on each other",
+        .csdg_factor_phrase(max(factors, na.rm = TRUE)), n_dependent,
+        .csdg_verb(n_dependent, "comparison", "comparisons"), .csdg_cutoff(criteria$se_factor_r2 %||% 0.16))
+      widened = if (nzchar(widened)) sprintf("%s (%s)", widened, dependent) else
+        sprintf(", with the standard errors %s", dependent)
+    }
+    return(sprintf("Corrected %s intervals%s; weakest comparison: %s.", level, widened,
+      paste(c(paste0(.csdg_se_phrase(row$se, row_factor), r2_text), mc_text), collapse = ", ")))
+  }
+  sprintf("Corrected %s interval, %s.", level, paste(c(paste0(.csdg_se_phrase(row$se, row_factor, with = TRUE),
+    r2_text), mc_text), collapse = "; "))
+}
+
 .csdg_interval_criterion = function(criteria, delta, n) {
   level = .csdg_pct_value(criteria$level)
+  widened = .csdg_se_factor_text(criteria$se_factor %||% 1, plural = n != 1L)
   if (identical(criteria$interval_rule, "report_only")) {
-    return(sprintf("%s corrected %s %s reported.", .csdg_verb(n, "its", "their"), level,
-      .csdg_verb(n, "interval is", "intervals are")))
+    return(sprintf("%s corrected %s %s%s reported.", .csdg_verb(n, "its", "their"), level,
+      .csdg_verb(n, "interval", "intervals"), paste0(widened, .csdg_verb(n, " is", " are"))))
   }
-  sprintf(paste("%s corrected %s %s at least %s (the smallest relevant difference); a reversal counts only if the",
-    "upper bound is at most -%s."), .csdg_verb(n, "the lower bound of its", "the lower bounds of their"), level,
-    .csdg_verb(n, "interval is", "intervals are"), .csdg_num(delta), .csdg_num(delta))
+  sprintf(paste("%s corrected %s %s%s at least %s (the smallest relevant difference); a reversal counts only if",
+    "the upper bound is at most -%s."), .csdg_verb(n, "the lower bound of its", "the lower bounds of their"), level,
+    .csdg_verb(n, "interval", "intervals"), paste0(widened, .csdg_verb(n, " is", " are")), .csdg_num(delta),
+    .csdg_num(delta))
 }
 
 .csdg_text_specification = function() {
@@ -179,6 +285,35 @@
 # The reason why G0b is open until the researcher judges it (see ?csdg_check and ?csdg_judge).
 .csdg_g0b_reason = "measurement and data not yet judged; use csdg_judge(\"G0b\", ...)"
 
+# The article's default criteria of measurement and data (G0b) for a claim that names constructs (the construct row of
+# its table of claim words and default criteria), with the coverage rule for constructs.
+.csdg_construct_criterion = paste(
+  "Defaults of the article for a construct: structure (documented indicators and a one-factor model, WLSMV for",
+  "ordinal items, with CFI of at least .95, SRMR and RMSEA with the upper limit of its 90% interval of at most .08,",
+  "and no residual correlation above .10; if it fails, a model with residual covariances that the item content",
+  "documents (e.g., between reverse-keyed items) is the baseline, and if none fits, G0b is contradicted); reliability",
+  "of at least .70 for the form in which the items enter (omega for a scale score, coefficient H for items entered",
+  "separately and permuted jointly; a single item leaves G0b open); and measurement invariance with respect to the",
+  "outcome (the items relate to it only through the construct) and across groups that differ in measurement or",
+  "administration, judged by effect sizes with 95% intervals: an intercept or loading effect beyond 0.20 standard",
+  "deviations of the item's latent response with its whole interval, Holm-adjusted across the invariance effects,",
+  "contradicts G0b, and every interval within 0.20 supports invariance. Invariance with respect to the outcome is",
+  "decided, for an outcome that forms groups, by the intercept and loading shifts of a multiple-group model; for a",
+  "continuous outcome, the record states the criterion, such as the direct effects of the outcome on the items in a",
+  "multiple-indicators, multiple-causes (MIMIC) model and, for loadings, its interaction with the factor (moderated",
+  "nonlinear factor analysis; Bauer, 2017), per stated change of the outcome, against the same margin.",
+  "Invariance across groups: scalar (thresholds and intercepts) if the learner uses item levels (as with item",
+  "responses as inputs) or if levels are compared; metric otherwise. A ranking of constructs also holds with",
+  "factor-score predictors, which removes the learner's separate use of the items but not the scores' reliabilities",
+  "or any noninvariance they inherit, so this criterion supports G0b only together with invariance with respect to the",
+  "outcome. A contradiction is the coverage rule for constructs, a conservative rule: the claim is then not met",
+  "without being shown false."
+)
+
+# Appended to the observation of a contradicted judgment of G0b for a claim that names constructs.
+.csdg_coverage_note = paste("Coverage rule for constructs (a conservative rule): the claim is not met without being",
+  "shown false.")
+
 .csdg_text_measurement = function(claim, fits) {
   named = c(claim$predictors, claim$first, claim$second, claim$feature)
   constructs = identical(claim$refers_to, "constructs")
@@ -187,8 +322,8 @@
   list(
     property = "The data cover what the claim names.",
     criterion = if (constructs) {
-      sprintf(paste("Judged by the researcher: validity evidence for each construct the claim names (for example",
-        "reliability and measurement invariance), and how the %s were measured, coded, and sampled."), variables)
+      sprintf(paste("Judged by the researcher: validity evidence for each construct the claim names, and how the %s",
+        "were measured, coded, and sampled. %s"), variables, .csdg_construct_criterion)
     } else {
       sprintf(paste("Judged by the researcher: how the %s were measured, coded, and sampled, so that they cover what",
         "the claim names."), variables)
@@ -227,15 +362,202 @@
     summary = sub("\\.$", "", observation))
 }
 
+# The criterion of the tie rule, for the content and the procedure: with the ratio criterion (scopes "no_ratio" and
+# "order", tie_decision = "ratio"), "The comparison is decided by the ratio criterion if its two predictors predict
+# each other with R^2 of at least .16 (tie rule): ..."; otherwise "... is open if ...". `subject` starts the sentence.
+.csdg_tie_criterion = function(criteria, subject, view = NULL) {
+  cutoff = .csdg_cutoff(criteria$dependence_r2 %||% 0.16)
+  if (!.csdg_tie_ratio_applies(criteria)) {
+    return(sprintf("%s is open if its two predictors predict each other with R^2 of at least %s (tie rule).", subject,
+      cutoff))
+  }
+  base = criteria[["se_factor"]] %||% 1
+  dependent = criteria[["se_factor_dependent"]] %||% base
+  widened = if (dependent > base + 1e-12 && (criteria$dependence_r2 %||% 0.16) >= (criteria$se_factor_r2 %||% 0.16) -
+    1e-12) sprintf(", with the standard error %s", .csdg_factor_phrase(dependent)) else ""
+  value = criteria$tie_ratio %||% .csdg_tie_ratio
+  ratio = if (isTRUE(all.equal(value, 2))) "twice" else sprintf("%s times", format(value))
+  sprintf(paste("%s is decided by the ratio criterion if its two predictors predict each other with R^2 of at least %s",
+    "(tie rule): supported if the PFI of the first exceeds %s that of the second and contradicted if the PFI of the",
+    "second exceeds %s that of the first, each as in a relies-mainly comparison%s, and open otherwise."),
+    subject, cutoff, ratio, ratio, widened)
+}
+
+# The subject of the criterion of the tie rule: `subject` ("A comparison"), or, under the scope "no_ratio", for a
+# relies-mainly claim with a factor between 1 and the ratio 2, whose comparisons the rule covers because the factor is
+# below 2, "With the factor 1.5, below 2, a comparison".
+.csdg_tie_subject = function(scope, factor, criteria, subject) {
+  if (!identical(scope, "no_ratio") || is.na(factor) || isTRUE(all.equal(factor, 1))) return(subject)
+  sprintf("With the factor %s, below %s, %s", format(factor), format(criteria$tie_ratio %||% .csdg_tie_ratio),
+    .csdg_lower_first(subject))
+}
+
+# Texts of a comparison that the tie rule leaves open (reason "dependent_pair"): `note` continues "The difference ..."
+# in the observation, `alternatives` names the claims that do not need the comparison, and `reason` is the short reason
+# of the summary. With the ratio criterion (see .csdg_mark_dependent()), the comparison is open because neither ratio
+# comparison is supported, and new data settle it only if one predictor has at least twice the other's PFI; for a
+# comparison with a margin factor between 1 and 2 (a relies-mainly claim with factor 1.5, for example), the note names
+# the factor. Under the scope "all" (the default for a sparse learner) or with tie_decision = "open", it is open
+# whatever its interval shows, and new data do not settle it.
+.csdg_tie_open_text = function(row, criteria, lab = identity) {
+  pair = sprintf("%s and %s", lab(row$predictor), lab(row$versus))
+  cutoff = .csdg_cutoff(criteria$dependence_r2 %||% 0.16)
+  r2 = .csdg_r(row$pair_r2)
+  ratio_mode = .csdg_tie_ratio_applies(criteria) && !is.na(row$ratio_status %||% NA_character_)
+  if (ratio_mode) {
+    ratio = format(row$ratio %||% .csdg_tie_ratio)
+    mc = isTRUE(row$ratio_mc)
+    repetitions = criteria$mc_repetitions %||% 500L
+    margins = sprintf("%s minus %s x %s %s; %s minus %s x %s %s", lab(row$predictor), ratio, lab(row$versus),
+      .csdg_ci(row$ratio_estimate, row$ratio_lower, row$ratio_upper), lab(row$versus), ratio, lab(row$predictor),
+      .csdg_ci(row$mirror_estimate, row$mirror_lower, row$mirror_upper))
+    finding = if (mc) {
+      sprintf(paste("and only the Monte Carlo rule keeps a ratio comparison open here (%s), so PFI with %d",
+        "permutations per fold can decide the comparison."), margins, repetitions)
+    } else {
+      sprintf("and neither ratio comparison is supported here (%s).", margins)
+    }
+    factor = row$factor %||% 1
+    subject = if (is.na(factor) || isTRUE(all.equal(factor, 1))) "their order" else
+      sprintf("their comparison, whose factor %s is below %s,", format(factor), ratio)
+    note = sprintf(paste("is open under the tie rule: %s predict each other with R^2 = %s, at least %s, so %s is",
+      "decided only by a twofold margin (the ratio criterion, with the standard error %s), %s New data settle the",
+      "comparison only if one of the two has at least twice the other's PFI."), pair, r2, cutoff, subject,
+      .csdg_factor_phrase(row$se_factor), finding)
+    return(list(note = note,
+      alternatives = "A claim about the pair (grouped PFI) or about a fitted model does not need that margin.",
+      reason = if (mc) {
+        sprintf(paste("%s predict each other with R^2 = %s (tie rule), and the Monte Carlo rule keeps their ratio",
+          "comparison open; compute PFI with %d permutations per fold"), pair, r2, repetitions)
+      } else {
+        sprintf(paste("%s predict each other with R^2 = %s (tie rule), and neither ratio comparison (one PFI against",
+          "twice the other) is supported"), pair, r2)
+      }))
+  }
+  setting = if (identical(criteria$dependence_scope, "all")) {
+    paste("under the default for a sparse learner (dependence_scope = \"all\"), which can keep one of two correlated",
+      "predictors and drop the other, every comparison between them is open whatever its interval shows")
+  } else {
+    "with tie_decision = \"open\", the comparison is open whatever its interval shows"
+  }
+  .csdg_squash(list(
+    note = sprintf("is open under the tie rule: %s predict each other with R^2 = %s, at least %s, and %s, so new data do
+      not settle it.", pair, r2, cutoff, setting),
+    alternatives = "A claim about the pair (grouped PFI) or about a fitted model avoids the comparison.",
+    reason = sprintf("%s predict each other with R^2 = %s (tie rule), so the comparison is open whatever its interval
+      shows", pair, r2)
+  ))
+}
+
+# The comparisons of `tab` that the ratio criterion of the tie rule decided (`tie_rule == "ratio"`), for the
+# observation and the summary of the content: "a versus b is supported (R^2 = .38; a minus 2 x b 1.67 [1.04, 2.30])",
+# or, for a contradicted comparison, the mirrored ratio comparison. Returns `note` (a sentence) and `summary` (a
+# clause), both "" without such comparisons; up to `n_max` comparisons are named.
+.csdg_tie_ratio_text = function(tab, criteria, lab = identity, n_max = 3L) {
+  none = list(note = "", summary = "")
+  if (is.null(tab) || !nrow(tab) || is.null(tab$tie_rule)) return(none)
+  rows = tab[tab$tie_rule %in% "ratio"]
+  if (!nrow(rows)) return(none)
+  item = function(i, short = FALSE) {
+    row = rows[i]
+    ratio = format(row$ratio %||% .csdg_tie_ratio)
+    supported = identical(row$status, "supported")
+    margin = if (supported) {
+      sprintf("%s minus %s x %s %s", lab(row$predictor), ratio, lab(row$versus),
+        .csdg_ci(row$ratio_estimate, row$ratio_lower, row$ratio_upper))
+    } else {
+      sprintf("%s minus %s x %s %s", lab(row$versus), ratio, lab(row$predictor),
+        .csdg_ci(row$mirror_estimate, row$mirror_lower, row$mirror_upper))
+    }
+    if (short) return(sprintf("%s versus %s decided by the ratio criterion of the tie rule (%s)", lab(row$predictor),
+      lab(row$versus), margin))
+    sprintf("%s versus %s is %s (R^2 = %s; %s)", lab(row$predictor), lab(row$versus),
+      if (supported) "supported" else "contradicted", .csdg_r(row$pair_r2), margin)
+  }
+  shown = seq_len(min(n_max, nrow(rows)))
+  more = nrow(rows) - length(shown)
+  factors = unique(rows$se_factor)
+  widened = if (length(factors) == 1L) sprintf("with the standard error %s", .csdg_factor_phrase(factors)) else
+    "with the factor of the interval rule"
+  note = sprintf(paste("Decided by the ratio criterion of the tie rule (R^2 of at least %s; the PFI of one predictor",
+    "against twice that of the other, as in a relies-mainly comparison %s): %s."),
+    .csdg_cutoff(criteria$dependence_r2 %||% 0.16), widened, .csdg_and(c(vapply(shown, item, character(1L)),
+      if (more > 0L) sprintf("%d more %s", more, .csdg_verb(more, "comparison", "comparisons")))))
+  summary = .csdg_and(c(vapply(utils::head(shown, 2L), item, character(1L), short = TRUE),
+    if (nrow(rows) > 2L) sprintf("%d more", nrow(rows) - 2L)))
+  list(note = gsub("\\s+", " ", note), summary = summary)
+}
+
 # Why margins are open, in words; `what` names the difference ("the margin of a over c", "the difference"), and
 # `threshold` names `delta` ("the smallest relevant difference", or "the minimum change" for direction claims). With
 # `name_reasons = TRUE`, the short reasons also name the difference, for claims with several comparisons.
-.csdg_open_notes = function(m, delta, what, threshold = "the smallest relevant difference", name_reasons = FALSE) {
+# `revisions` holds, per row, the equivalence claim that a negligible difference suggests, and `criteria` the
+# standard error factor and the Monte Carlo rule; `flagged` names the predictors that the extrapolation screen flags.
+.csdg_open_notes = function(m, delta, what, threshold = "the smallest relevant difference", name_reasons = FALSE,
+                            revisions = NULL, criteria = NULL, lab = identity, flagged = character()) {
   notes = character()
   reasons = character()
+  se_factor = criteria$se_factor %||% 1
   for (i in seq_len(nrow(m))) {
     row = m[i]
-    if (identical(row$reason, "within_mc")) {
+    if (identical(row$reason, "dependent_pair")) {
+      # Tie rule (D1b): with the ratio criterion, open because neither ratio comparison is supported; under the scope
+      # "all" or with tie_decision = "open", open whatever the interval shows. Also if the interval lies within the
+      # smallest relevant difference of zero, the equivalence revision is open (a comparison without a ratio margin of
+      # at least 2).
+      within = .csdg_negligible(row$lower, row$upper, delta, criteria$interval_rule %||% "open_if_inconclusive")
+      tie = .csdg_tie_open_text(row, criteria, lab)
+      notes = c(notes, sprintf("%s %s%s %s", .csdg_sentence(what[[i]]), tie$note, if (within) {
+        sprintf(paste(" Its interval lies within %s of zero (%s), but an equivalence claim about the two",
+          "predictors is open under the tie rule as well."), threshold, .csdg_num(delta))
+      } else {
+        ""
+      }, tie$alternatives))
+      reasons = c(reasons, tie$reason)
+    } else if (identical(row$reason, "extrapolation")) {
+      # Extrapolation screen (G2): the reversal rests on marginal PFI of a flagged predictor, on which the screen's
+      # threat bears, so it does not contradict the claim.
+      members = intersect(c(row$predictor, row$versus), flagged)
+      if (!length(members)) members = row$predictor
+      notes = c(notes, sprintf(paste("%s (%s) is negative beyond its corrected interval, but the extrapolation screen",
+        "(G2) flags %s, whose marginal PFI rests on unrealistic inputs; this evidence does not contradict a claim",
+        "worded without \"under marginal permutation\", so the comparison is open."),
+        .csdg_sentence(what[[i]]), .csdg_num(row$estimate), .csdg_and(lab(members))))
+      reasons = c(reasons, sprintf("%snegative, but the extrapolation screen flags %s", if (name_reasons) {
+        paste0(what[[i]], " is ")
+      } else {
+        ""
+      }, .csdg_and(lab(members))))
+    } else if (identical(row$reason, "mc_precision")) {
+      # Monte Carlo rule: the property stays open until PFI with `mc_repetitions` permutations per fold is computed.
+      se_text = if (isTRUE(all.equal(se_factor, 1))) "standard error" else if (isTRUE(all.equal(se_factor, 2))) {
+        "doubled standard error"
+      } else {
+        sprintf("standard error multiplied by %s", format(se_factor))
+      }
+      notes = c(notes, sprintf(paste("%s is open under the Monte Carlo rule: its Monte Carlo standard",
+        "error %s exceeds %s times its %s, %s; it stays open until PFI with %d permutations per fold is computed."),
+        .csdg_sentence(what[[i]]), .csdg_se_num(row$mc_se), format(criteria$mc_precision), se_text,
+        .csdg_se_num(se_factor * row$se), criteria$mc_repetitions))
+      reasons = c(reasons, sprintf(paste("%sMonte Carlo standard error %s above %s times the %s %s; compute PFI",
+        "with %d permutations per fold"), if (name_reasons) paste0(what[[i]], ": ") else "", .csdg_se_num(row$mc_se),
+        format(criteria$mc_precision), se_text, .csdg_se_num(se_factor * row$se), criteria$mc_repetitions))
+    } else if (identical(row$reason, "negligible")) {
+      notes = c(notes, sprintf(paste("Negligible difference: the interval of %s, [%s, %s], lies within %s of zero",
+        "(%s), so it neither supports nor contradicts the claim.%s"), what[[i]], .csdg_num(row$lower),
+        .csdg_num(row$upper), threshold, .csdg_num(delta), if (length(revisions) >= i && !is.na(revisions[[i]])) {
+          sprintf(paste(" The claim can be revised to the equivalence claim \"%s\", a new claim whose criterion is",
+            "that the interval lies within %s of zero."), revisions[[i]], .csdg_num(delta))
+        } else {
+          ""
+        }))
+      reasons = c(reasons, if (name_reasons) {
+        sprintf("%s is a negligible difference (interval [%s, %s], within %s of zero)", what[[i]],
+          .csdg_num(row$lower), .csdg_num(row$upper), .csdg_num(delta))
+      } else {
+        sprintf("negligible difference (interval within %s of zero)", .csdg_num(delta))
+      })
+    } else if (identical(row$reason, "within_mc")) {
       notes = c(notes, sprintf("%s (%s) is within Monte Carlo error (threshold %s).", .csdg_sentence(what[[i]]),
         .csdg_num(row$estimate), .csdg_num(row$mc_threshold)))
       reasons = c(reasons, sprintf("%s is within Monte Carlo error", what[[i]]))
@@ -283,8 +605,17 @@
   what = switch(claim$kind, direction = "the change", order = "the difference",
     sprintf("the margin of %s over %s", lab(m$predictor), lab(m$versus)))
   open = .csdg_open_notes(m, delta, rep_len(what, nrow(m)),
-    threshold = if (direction) "the minimum change" else "the smallest relevant difference", name_reasons = ranking)
+    threshold = if (direction) "the minimum change" else "the smallest relevant difference", name_reasons = ranking,
+    revisions = .csdg_equivalence_claims(claim, view, m), criteria = criteria, lab = lab,
+    flagged = view$screen_flagged %||% character())
   interval = .csdg_interval_criterion(criteria, delta, nrow(content$comparisons %||% m))
+  se_note = if (ranking) {
+    comparisons = content$comparisons %||% m
+    .csdg_se_note(.csdg_weakest(comparisons), criteria, isTRUE(view$mc), several = nrow(comparisons) > 1L,
+      comparisons = comparisons)
+  } else {
+    .csdg_se_note(m[1L], criteria, isTRUE(view$mc) && !direction)
+  }
   q = view$q %||% "PFI"
   out = switch(claim$kind,
     relies_mainly = , top_k = .csdg_text_content_ranking(claim, view, content, interval, lab),
@@ -295,8 +626,8 @@
       list(
         property = sprintf("On average over refits, %s relies more on %s than on %s%s.", L, lab(a), lab(b),
           if (identical(q, "LOCO")) " (LOCO)" else ""),
-        criterion = sprintf("Average over %d folds: %s of %s above that of %s%s; %s", K, q, lab(a), lab(b),
-          if (isTRUE(view$mc)) ", beyond Monte Carlo error" else "",
+        criterion = sprintf("Average over %s: %s of %s above that of %s%s; %s", .csdg_folds_text(view), q, lab(a),
+          lab(b), if (isTRUE(view$mc)) ", beyond Monte Carlo error" else "",
           sub("^the lower bound of its", "the lower bound of the", interval)),
         observation = sprintf("%s %s versus %s %s; difference (%s of %s minus %s of %s) %s.", lab(a),
           .csdg_num(view$avg[[a]]), lab(b), .csdg_num(view$avg[[b]]), q, lab(a), q, lab(b), ci),
@@ -321,10 +652,10 @@
           sprintf("On average over refits, the predictions of %s are %s at the %s than at the %s percentile of %s, by
             at least %s.", L, word, p2, p1, x, minimum)
         },
-        criterion = sprintf("Average over %d folds: the change of the %s between the %s and %s percentiles of %s is
-          at least %s in the claimed direction, also with the lower bound of its corrected %s interval; a reversal
-          counts only if the upper bound is at most -%s.%s", K, target, p1, p2, x, minimum,
-          .csdg_pct_value(criteria$level), minimum, if (monotone) {
+        criterion = sprintf("Average over %s: the change of the %s between the %s and %s percentiles of %s is
+          at least %s in the claimed direction, also with the lower bound of its corrected %s interval%s; a reversal
+          counts only if the upper bound is at most -%s.%s", .csdg_folds_text(view), target, p1, p2, x, minimum,
+          .csdg_pct_value(criteria$level), .csdg_se_factor_text(criteria$se_factor %||% 1), minimum, if (monotone) {
             sprintf(" Whether %s between adjacent grid points exceeds %s is checked in each fold (stability, G5).",
               .csdg_reversal_word(claim, article = TRUE), minimum)
           } else {
@@ -338,7 +669,38 @@
     }
   )
   out = .csdg_squash(out)
-  out$observation = paste(c(out$observation, open$notes), collapse = " ")
+  if (!direction) {
+    factor_text = .csdg_dependent_factor_text(view)
+    if (nzchar(factor_text)) out$criterion = paste(out$criterion, factor_text)
+  }
+  scope = criteria$dependence_scope %||% "none"
+  # The tie rule applies to PFI, not to LOCO, and with the default scope to every comparison without a ratio margin
+  # of at least 2.
+  factor = if (identical(claim$kind, "relies_mainly")) claim$factor else 1
+  tie_rule = !is.null(view$pair_r2) && !isTRUE(view$loco) && !direction && any(.csdg_tie_rule_scope(scope,
+    factor, identical(claim$kind, "order"), criteria$tie_ratio %||% .csdg_tie_ratio))
+  if (tie_rule) {
+    out$criterion = paste(out$criterion, .csdg_tie_criterion(criteria, .csdg_tie_subject(scope, factor, criteria,
+      if (ranking) "A comparison" else "The comparison"), view))
+  }
+  if (length(view$screen_flagged %||% character()) && !direction) {
+    out$criterion = paste(out$criterion, paste("If the extrapolation screen (G2) flags a named predictor, a",
+      "comparison of it that is negative beyond its interval is open: its marginal PFI does not contradict a claim",
+      "worded without \"under marginal permutation\"."))
+  }
+  if (isTRUE(view$mc) && !direction && !is.null(criteria$mc_precision)) {
+    se_factor = criteria$se_factor %||% 1
+    out$criterion = paste(out$criterion, sprintf(paste("With fewer than %d permutations per fold, the Monte Carlo",
+      "standard error of each comparison is at most %s times its standard error%s (Monte Carlo rule)."),
+      criteria$mc_repetitions, format(criteria$mc_precision), if (isTRUE(all.equal(se_factor, 1))) "" else
+        sprintf(" after the factor %s", format(se_factor))))
+  }
+  # The comparisons that the ratio criterion of the tie rule decided.
+  decided = if (direction) list(note = "", summary = "") else
+    .csdg_tie_ratio_text(content$comparisons %||% m, criteria, lab)
+  out$observation = paste(c(out$observation, se_note, if (nzchar(decided$note)) decided$note, open$notes),
+    collapse = " ")
+  if (nzchar(decided$summary)) out$summary = paste(c(out$summary, decided$summary), collapse = "; ")
   if (!identical(content$status, "supported")) {
     criterion_short = switch(claim$kind,
       relies_mainly = sprintf("criterion: at least %s times every other predictor", format(claim$factor)),
@@ -350,6 +712,49 @@
   }
   out$relevance = relevance
   out
+}
+
+# The folds that a learner average runs over: "10 folds", or "100 folds (10 repetitions of 10-fold
+# cross-validation)" with repeated cross-validation.
+.csdg_folds_text = function(view) {
+  if (isTRUE(view$repetitions > 1L)) {
+    return(sprintf("%d folds (%d repetitions of %d-fold cross-validation)", view$K, view$repetitions, view$folds))
+  }
+  sprintf("%d folds", view$K)
+}
+
+# The equivalence claim that a negligible difference suggests, per row of `m` (NA unless its reason is
+# "negligible"): "XGBoost relies about equally on a and b; the difference of their PFI lies within the smallest
+# relevant difference". It keeps the learner and the qualifier of the claim; as a new claim, its criterion is that
+# the interval lies within the smallest relevant difference (or the minimum change) of zero.
+.csdg_equivalence_claims = function(claim, view, m) {
+  lab = function(x) .csdg_feature_label(claim, x)
+  L = view$label
+  q = view$q %||% "PFI"
+  prefix = if (isTRUE(claim$loco)) {
+    "In refits without each predictor (LOCO), "
+  } else if (isTRUE(claim$marginal_only)) {
+    "Under marginal permutation, "
+  } else {
+    ""
+  }
+  vapply(seq_len(nrow(m)), function(i) {
+    row = m[i]
+    if (!identical(row$reason %||% "", "negligible")) return(NA_character_)
+    text = if (identical(claim$kind, "direction")) {
+      sprintf(paste("the predictions of %s are about the same at the %s and %s percentiles of %s; their difference",
+        "lies within the minimum change"), L, .csdg_ordinal(claim$probs[[1L]]), .csdg_ordinal(claim$probs[[2L]]),
+        lab(claim$feature))
+    } else if (!isTRUE(all.equal(row$factor, 1))) {
+      # Starts with the learner, so that a predictor name is never capitalized.
+      sprintf("for %s, %s has about %s times the %s of %s; the margin lies within the smallest relevant difference",
+        L, lab(row$predictor), format(row$factor), q, lab(row$versus))
+    } else {
+      sprintf("%s relies about equally on %s and %s; the difference of their %s lies within the smallest relevant
+        difference", L, lab(row$predictor), lab(row$versus), q)
+    }
+    .csdg_sentence(gsub("\\s+", " ", paste0(prefix, text)))
+  }, character(1L))
 }
 
 # A comparison of a ranking claim: "b minus 2 x d" for a claim that relies mainly on b, "b minus d" otherwise.
@@ -366,7 +771,6 @@
   S = claim$predictors
   n = length(S)
   L = view$label
-  K = view$K
   lo = content$largest_other
   comparisons = content$comparisons %||% content$margins
   # The margins against the other predictor with the largest average, in the order of the named predictors.
@@ -407,9 +811,9 @@
   if (relies) {
     property = sprintf("On average over refits, %s relies mainly on %s: %s at least %s times the %s of every other
       predictor.", L, .csdg_and(lab(S)), if (n == 1L) "it has" else "each has", f, q)
-    criterion = sprintf("Average over %d folds: %s at least %s times the %s of every other predictor, that is, a
-      margin (%s minus %s x %s of the other predictor) of at least 0%s %s; %s", K, each, f, q, q, f, q, beyond, every,
-      interval)
+    criterion = sprintf("Average over %s: %s at least %s times the %s of every other predictor, that is, a
+      margin (%s minus %s x %s of the other predictor) of at least 0%s %s; %s", .csdg_folds_text(view), each, f, q,
+      q, f, q, beyond, every, interval)
     summary = if (ratio_ok) {
       sprintf("on average, %s %s %s times the %s of the largest other predictor, %s", .csdg_and(lab(S)),
         .csdg_verb(n, "has", "have"), .csdg_and(.csdg_ratio(ratios)), q, lab(lo))
@@ -425,9 +829,9 @@
       sprintf("On average over refits, the %s predictors with the largest %s of %s are %s.", .csdg_number_word(n), q,
         L, .csdg_and(lab(S)))
     }
-    criterion = sprintf("Average over %d folds: %s %s larger %s than every other predictor, that is, a margin (%s
-      minus %s of the other predictor) above 0%s %s; %s", K, .csdg_and(lab(S)), .csdg_verb(n, "has", "have"), q,
-      q, q, beyond, every, interval)
+    criterion = sprintf("Average over %s: %s %s larger %s than every other predictor, that is, a margin (%s
+      minus %s of the other predictor) above 0%s %s; %s", .csdg_folds_text(view), .csdg_and(lab(S)),
+      .csdg_verb(n, "has", "have"), q, q, q, beyond, every, interval)
     summary = sprintf("on average, the %s of %s %s that of the largest other predictor, %s, by %s", q,
       .csdg_and(lab(S)), .csdg_verb(n, "exceeds", "exceed"), lab(lo), .csdg_and(.csdg_num(m$estimate)))
   }
@@ -469,13 +873,14 @@
         importance %s.", q, .csdg_and(lab(within$predictor)), .csdg_verb(nrow(within), "is", "are"),
         .csdg_num(view$tau)))
     }
-    short = tab[tab$beyond_mc & tab$status == "open"]
+    screened = if (is.null(tab$reason)) rep(FALSE, n) else tab$reason == "extrapolation"
+    short = tab[tab$beyond_mc & tab$status == "open" & !screened]
     if (nrow(short)) {
       observation = paste(observation, sprintf(paste("The mean %s of %s %s below the minimum importance %s, but",
-        "the upper %s of the corrected interval (%s) %s it, so the shortfall does not exceed its uncertainty."), q,
+        "the upper %s of the corrected interval%s (%s) %s it, so the shortfall does not exceed its uncertainty."), q,
         .csdg_and(lab(short$predictor)), .csdg_verb(nrow(short), "is", "are"), .csdg_num(view$tau),
-        .csdg_verb(nrow(short), "bound", "bounds"), .csdg_and(.csdg_num(short$upper)),
-        .csdg_verb(nrow(short), "reaches", "reach")))
+        .csdg_verb(nrow(short), "bound", "bounds"), .csdg_se_factor_text(criteria$se_factor %||% 1),
+        .csdg_and(.csdg_num(short$upper)), .csdg_verb(nrow(short), "reaches", "reach")))
     }
     below = tab[tab$status == "contradicted"]
     if (nrow(below)) {
@@ -483,19 +888,37 @@
         .csdg_and(lab(below$predictor)), .csdg_verb(nrow(below), "is", "are"), .csdg_num(view$tau),
         if (isTRUE(view$mc)) " beyond Monte Carlo error" else ""))
     }
+    flagged = tab[screened]
+    if (nrow(flagged)) {
+      observation = paste(observation, sprintf(paste("The mean %s of %s %s below the minimum importance %s beyond",
+        "its uncertainty, but the extrapolation screen (G2) flags %s, whose marginal PFI rests on unrealistic inputs;",
+        "the shortfall does not contradict a claim worded without \"under marginal permutation\"."), q,
+        .csdg_and(lab(flagged$predictor)), .csdg_verb(nrow(flagged), "is", "are"), .csdg_num(view$tau),
+        .csdg_and(lab(flagged$predictor))))
+    }
     failing = tab[tab$status != "supported"]
-    summary = sprintf("%s %s %s, %s the minimum importance %s (%s of the improvement)",
+    summary = sprintf("%s %s %s, %s the minimum importance %s (%s of the improvement)%s",
       .csdg_and(lab(failing$predictor)), .csdg_verb(nrow(failing), "has", "have"),
       .csdg_and(.csdg_num(failing$mean_importance)),
-      if (any(failing$status == "contradicted")) "below" else "not clearly above", .csdg_num(view$tau), pct)
+      if (any(failing$status == "contradicted") || any(screened)) "below" else "not clearly above",
+      .csdg_num(view$tau), pct, if (any(screened)) {
+        sprintf(", which the extrapolation screen leaves open for %s", .csdg_and(lab(flagged$predictor)))
+      } else {
+        ""
+      })
   }
   .csdg_squash(list(
     property = sprintf("%s the accuracy of %s.", if (n == 1L) paste(named, "matters relative to") else
       paste("Each of", named, "matters relative to"), L),
     criterion = sprintf("%s a mean %s of at least %s of the improvement of %s over the model without predictors
-      (%s %s)%s; a shortfall counts only if the upper bound of the corrected interval is below it.",
+      (%s %s)%s; a shortfall counts only if the upper bound of the corrected interval%s is below it%s.",
       if (n == 1L) paste(named, "has") else paste("Each of", named, "has"), q, pct, L, .csdg_num(view$tau),
-      .csdg_loss_units(loss), if (isTRUE(view$mc)) ", beyond Monte Carlo error" else ""),
+      .csdg_loss_units(loss), if (isTRUE(view$mc)) ", beyond Monte Carlo error" else "",
+      .csdg_se_factor_text(criteria$se_factor %||% 1), if (length(view$screen_flagged %||% character())) {
+        ", and not for a predictor that the extrapolation screen (G2) flags"
+      } else {
+        ""
+      }),
     observation = observation,
     relevance = "Ratios and ranks are scale-free; the minimum importance excludes negligible predictors.",
     summary = summary
@@ -509,12 +932,14 @@
   need = st$need
   holm = if (need >= K) " (Holm-adjusted)" else ""
   q = view$q %||% "PFI"
-  tail_rule = if (isTRUE(view$mc)) {
-    sprintf("a failing fold counts only beyond Monte Carlo error%s and by at least the smallest relevant
-      difference (%s).", holm, .csdg_num(view$delta))
-  } else {
-    sprintf("a failing fold counts only by at least the smallest relevant difference (%s).", .csdg_num(view$delta))
-  }
+  # A shortfall leaves stability open: the fold results carry the held-out sampling error as well as the Monte Carlo
+  # error, so they do not contradict a claim about the learner. The failing folds are classified for the observation.
+  tail_rule = sprintf("%s A failing fold is reported as failing if it fails %sby at least the smallest relevant
+    difference (%s), and as undecided otherwise.", .csdg_stability_shortfall_rule(), if (isTRUE(view$mc)) {
+      sprintf("beyond Monte Carlo error%s and ", holm)
+    } else "", .csdg_num(view$delta))
+  shortfall = .csdg_stability_shortfall_text(st)
+  short = if (identical(st$status, "open")) sprintf(", fewer than the %d required", need) else ""
   rest = character()
   mc = isTRUE(view$mc)
   if (st$n_undecided) {
@@ -540,22 +965,22 @@
   out = switch(kind,
     relies_mainly = , top_k = list(
       property = sprintf("The result recurs when %s is refitted on other folds, with the selection repeated.", L),
-      criterion = sprintf("Selected anew in each fold, %s %s %s%s in at least %d of %d folds; %s",
+      criterion = sprintf("Selected anew in each fold, %s %s %s%s in at least %d of %d folds. %s",
         .csdg_and(lab(S)), .csdg_verb(n, "is", "are"), leading, if (identical(kind, "relies_mainly")) {
           sprintf(" with at least %s times the %s of every other predictor", format(claim$factor), q)
         } else "", need, K, tail_rule),
-      observation = sprintf("Selected anew in each fold: %s reproduce the result%s%s.", .csdg_folds(st$n_holds, K),
-        rest_text, neighbor_text),
-      summary = sprintf("the result recurs in %s%s", .csdg_folds(st$n_holds, K), rest_text)
+      observation = sprintf("Selected anew in each fold: %s reproduce the result%s%s.%s", .csdg_folds(st$n_holds, K),
+        rest_text, neighbor_text, shortfall),
+      summary = sprintf("the result recurs in %s%s%s", .csdg_folds(st$n_holds, K), short, rest_text)
     ),
     order = list(
       property = sprintf("The ordering recurs when %s is refitted on other folds.", L),
-      criterion = sprintf("%s has the larger %s in at least %d of %d folds; %s", lab(claim$first), q, need, K,
+      criterion = sprintf("%s has the larger %s in at least %d of %d folds. %s", lab(claim$first), q, need, K,
         tail_rule),
-      observation = sprintf("%s exceeds %s in %s%s.", lab(claim$first), lab(claim$second),
-        .csdg_folds(st$n_holds, K), rest_text),
-      summary = sprintf("%s exceeds %s in %s%s", lab(claim$first), lab(claim$second), .csdg_folds(st$n_holds, K),
-        rest_text)
+      observation = sprintf("%s exceeds %s in %s%s.%s", lab(claim$first), lab(claim$second),
+        .csdg_folds(st$n_holds, K), rest_text, shortfall),
+      summary = sprintf("%s exceeds %s in %s%s%s", lab(claim$first), lab(claim$second), .csdg_folds(st$n_holds, K),
+        short, rest_text)
     ),
     direction = direction_texts
   )
@@ -573,6 +998,19 @@
   lapply(out, function(text) gsub("\\s+", " ", text))
 }
 
+# The rule for a shortfall of the share of folds, for the criteria of the stability property.
+.csdg_stability_shortfall_rule = function() {
+  paste("Fewer folds leave the property open, because the fold results also carry the sampling error of the held-out",
+    "folds.")
+}
+
+# Observation sentence for a stability property left open by a shortfall; "" otherwise.
+.csdg_stability_shortfall_text = function(st) {
+  if (!identical(st$status, "open")) return("")
+  sprintf(paste(" With fewer than %d of %d folds, stability is open: the fold results also carry the sampling error",
+    "of the held-out folds, so the shortfall does not contradict the claim."), st$need, st$K)
+}
+
 # Stability texts of a direction claim. A claim that the predictions rise or fall needs, in each fold, the change and
 # no change against the claimed direction beyond the minimum change between adjacent grid points; the largest such
 # change is reported. A claim about the two percentiles needs only the change.
@@ -581,13 +1019,15 @@
   need = st$need
   minimum = .csdg_crit(criteria$min_change)
   held = .csdg_folds(st$n_holds, K)
+  shortfall = .csdg_stability_shortfall_text(st)
+  short = if (identical(st$status, "open")) sprintf(", fewer than the %d required", need) else ""
   if (!.csdg_is_monotone(claim)) {
     return(list(
       property = sprintf("The difference between the two percentiles recurs when %s is refitted on other folds.", L),
-      criterion = sprintf("The change is at least %s in the claimed direction in at least %d of %d folds.", minimum,
-        need, K),
-      observation = sprintf("The change in the claimed direction is at least %s in %s.", minimum, held),
-      summary = sprintf("the change in the claimed direction is at least %s in %s", minimum, held)
+      criterion = sprintf("The change is at least %s in the claimed direction in at least %d of %d folds. %s",
+        minimum, need, K, .csdg_stability_shortfall_rule()),
+      observation = sprintf("The change in the claimed direction is at least %s in %s.%s", minimum, held, shortfall),
+      summary = sprintf("the change in the claimed direction is at least %s in %s%s", minimum, held, short)
     ))
   }
   folds = st$folds
@@ -613,13 +1053,13 @@
   list(
     property = sprintf("The %s recurs when %s is refitted on other folds.", claim$direction, L),
     criterion = sprintf(paste("In at least %d of %d folds, the change between the %s and %s percentiles is at least %s",
-      "in the claimed direction, and no %s of the ALE between adjacent grid points in this range exceeds %s."), need,
-      K, p1, p2, minimum, word, minimum),
+      "in the claimed direction, and no %s of the ALE between adjacent grid points in this range exceeds %s. %s"),
+      need, K, p1, p2, minimum, word, minimum, .csdg_stability_shortfall_rule()),
     observation = sprintf(paste("The change in the claimed direction is at least %s, with no %s beyond it between",
-      "adjacent grid points between the %s and %s percentiles, in %s%s; %s."), minimum, word, p1, p2, held,
-      if (length(failures)) paste0("; ", paste(failures, collapse = ", and ")) else "", largest_text),
+      "adjacent grid points between the %s and %s percentiles, in %s%s; %s.%s"), minimum, word, p1, p2, held,
+      if (length(failures)) paste0("; ", paste(failures, collapse = ", and ")) else "", largest_text, shortfall),
     summary = sprintf("the change in the claimed direction is at least %s, with no %s beyond it between adjacent grid
-      points, in %s (largest %s %s)", minimum, word, held, word, .csdg_num(largest))
+      points, in %s%s (largest %s %s)", minimum, word, held, short, word, .csdg_num(largest))
   )
 }
 
@@ -662,9 +1102,28 @@
   as_single = if (loco) "as with single predictors" else "as under marginal permutation"
   # Why a comparison is inconclusive. In the clauses of margins, the verdict already says "inconclusive" (`stated`).
   qualifier = function(row, stated = FALSE) {
+    reason = row$reason %||% ""
+    if (is.na(reason)) reason = ""
+    # A conditional comparison of two predictors decided by the ratio criterion of the tie rule.
+    if (row$outcome %in% c("holds", "reversed") && identical(row$tie_rule %||% "", "ratio")) {
+      return(", decided by the ratio criterion of the tie rule")
+    }
     switch(row$outcome,
       inconclusive = if (row$estimate == 0) {
         ", a tie"
+      } else if (identical(reason, "dependent_pair")) {
+        # The two predict each other with R^2 of at least the cutoff, so their order is decided only by a twofold
+        # margin (ratio criterion); under the scope "all" or with tie_decision = "open", the comparison stays open.
+        if (!is.na(row$ratio_status %||% NA_character_)) {
+          sprintf(", open under the tie rule: R^2 = %s, and neither ratio comparison is supported",
+            .csdg_r(row$pair_r2))
+        } else {
+          sprintf(", open under the tie rule (R^2 = %s) whatever its interval shows", .csdg_r(row$pair_r2))
+        }
+      } else if (identical(reason, "mc_precision")) {
+        ", open under the Monte Carlo rule"
+      } else if (identical(reason, "negligible")) {
+        ", a negligible difference"
       } else if (!is.na(row$threshold) && row$threshold > 0 && abs(row$estimate) <= row$threshold) {
         ", within Monte Carlo error"
       } else if (stated) {
@@ -687,7 +1146,7 @@
         inconclusive = "the order is inconclusive", unchanged = as_single)
       return(sprintf("conditional PFI of %s and %s is %s and %s (%s%s)", lab(row$predictor), lab(row$versus),
         .csdg_num(row$value), .csdg_num(row$versus_value), verdict,
-        if (identical(row$outcome, "inconclusive")) qualifier(row, stated = TRUE) else ""))
+        if (row$outcome %in% c("inconclusive", "holds", "reversed")) qualifier(row, stated = TRUE) else ""))
     }
     verdict = switch(row$outcome, holds = "the result holds", reversed = "the result does not hold",
       inconclusive = "the result is inconclusive", unchanged = paste("the result fails", as_single))
@@ -702,7 +1161,7 @@
     }
     sprintf("with %s %s, %s %s versus %s for %s%s (%s%s)", row$perturbation, if (loco) "LOCO" else "PFI",
       lab(row$predictor), .csdg_num(row$value), .csdg_num(row$versus_value), unit_text(row$versus), selected, verdict,
-      if (identical(row$outcome, "inconclusive")) qualifier(row, stated = TRUE) else "")
+      if (row$outcome %in% c("inconclusive", "holds", "reversed")) qualifier(row, stated = TRUE) else "")
   }
   clauses = vapply(seq_len(nrow(comparisons)), clause, character(1L))
   outcomes = comparisons$outcome %||% character()
@@ -764,8 +1223,27 @@
       paste("LOCO with refits without each predictor, as named in the scope; the wording names refits without single",
         "predictors, so grouped LOCO is reported with the procedure but does not contradict it.")
     } else {
-      paste("Held-out marginal PFI as named in the scope; if grouped or conditional PFI reverses the result",
-        "(beyond Monte Carlo error and the corrected interval), the wording names the marginal permutation.")
+      # With grouped or conditional PFI, a comparison of two predictors that predict each other has the factor
+      # se_factor_dependent; for a group, the largest pairwise R^2 between the predictor and a member counts.
+      dependent = if (length(imp$groups) || length(imp$strata_features)) .csdg_dependent_factor_text(view) else ""
+      # The tie rule applies to the conditional comparisons of two predictors in its scope, not to groups.
+      factor = if (identical(claim$kind, "relies_mainly")) claim$factor else 1
+      tie_rule = length(imp$strata_features) && !is.null(view$pair_r2) && any(.csdg_tie_rule_scope(
+        view$dependence_scope, factor, identical(claim$kind, "order"), view$tie_ratio %||% .csdg_tie_ratio))
+      paste(c(sprintf(paste("Held-out marginal PFI as named in the scope; if grouped or conditional PFI reverses the",
+        "result (beyond Monte Carlo error and the corrected interval%s), the wording names the marginal permutation."),
+        .csdg_se_factor_text(view$se_factor %||% 1)),
+        if (nzchar(dependent)) {
+          sub("\\.$", " (for a group, the largest R^2 between the predictor and a member of the group).",
+            sub("^For two predictors", "In these comparisons, for two predictors", dependent))
+        },
+        if (tie_rule) {
+          tie_criteria = list(dependence_scope = view$dependence_scope, dependence_r2 = view$dependence_r2,
+            tie_decision = view$tie_decision, tie_ratio = view$tie_ratio, se_factor = view$se_factor,
+            se_factor_dependent = view$se_factor_dependent, se_factor_r2 = view$se_factor_r2)
+          paste(.csdg_tie_criterion(tie_criteria, .csdg_tie_subject(view$dependence_scope, factor, tie_criteria,
+            "A conditional comparison")), "The tie rule does not apply to a comparison with a group.")
+        }), collapse = " ")
     },
     observation = observation,
     relevance = if (loco) {
@@ -783,9 +1261,8 @@
 
 .csdg_outside_text = function(n) if (n == 1L) "the predictor" else sprintf("the %d predictors", n)
 
-# Texts of the dependence screen (G2). `mode` is "threat" (flagged, unresolved threat), "qualified" (flagged, but the
-# wording names the marginal permutation), "loco" (a LOCO claim), or "clear" (no named predictor is flagged). Screens
-# of earlier versions have no columns on groups.
+# Texts of the extrapolation screen (G2). `mode` is "threat" (flagged, unresolved threat), "qualified" (flagged, but the
+# wording names the marginal permutation), "loco" (a LOCO claim), or "clear" (no named predictor is flagged).
 .csdg_text_dependence = function(claim, screen, criteria, mode) {
   lab = function(x) .csdg_feature_label(claim, x)
   group_of = function(row) row$group %||% ""
@@ -898,7 +1375,7 @@
     qualified = sprintf("%s; the wording names the marginal permutation, so the dependence is context.",
       paste(describe(flagged), collapse = "; ")),
     loco = sprintf(paste("%s. LOCO refits the learner without the predictor, so dependence lowers the LOCO of a",
-      "predictor that another one can replace rather than shifting importance to it; reported as context."), r2_text),
+      "predictor that another one can replace; it does not shift importance to it. Reported as context."), r2_text),
     clear = sprintf("%s%s%s.", r2_text, covered_text, clear_tail)
   )
   declared = length(criteria$dependent_groups) > 0L

@@ -18,7 +18,7 @@ A \code{\link[data.table:data.table]{data.table::data.table()}} with 15 rows and
 }
 }
 \description{
-Returns the blank claim record of the accompanying article (Supplement B) as a table with one row per field.
+Returns the blank claim record of the accompanying article (Supplement A) as a table with one row per field.
 A claim record documents one claim from its first wording to the form in which it is reported:
 Step 1 fills the claim and its origin, Step 2 the six scope elements, Step 3 the required gates, Step 4 the
 evidence entries, and Step 5 the assessment, the reported claim, and any revision.

@@ -8,7 +8,7 @@
 "Use","scope","Intended and excluded uses; decisions; users","csdg_claim(use)",""
 "Origin","origin","Date; claim and criteria fixed before or after the results; predecessor","csdg_claim(provenance)",""
 "Gates","gates","Required gates with reasons; gates not required with reasons","csdg_gate_plan()",""
-"Evidence 1 (claim's own content)","evidence","Gate; property; criterion, its source, and when it was fixed; observation; relevance (varied, held fixed, same quantity?); status","csdg_evidence_record(gate_id, required_property, criterion, criterion_source, criterion_rationale, observation, relevance_to_proposition, status)",""
+"Evidence 1 (claim's own content)","evidence","Gate; property; criterion, when it was fixed, and whether a minimum belongs to the claim or the reporting rule; observation; relevance (varied, held fixed, same quantity?); status","csdg_evidence_record(gate_id, required_property, criterion, criterion_source, criterion_rationale, observation, relevance_to_proposition, status)",""
 "Evidence 2, 3, ...","evidence","As above, one entry per required property","csdg_evidence_record()",""
 "Other evidence","other_evidence","Established counterevidence and unresolved threats, each with its property; context","csdg_evidence_record(role)",""
 "Assessment","assessment","Met, not met, or unresolved; exploratory?; rationale","csdg_adjudicate_claim()$assessment",""

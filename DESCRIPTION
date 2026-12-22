@@ -1,7 +1,7 @@
 Package: mlr3autoiml
 Type: Package
 Title: Claim-Scoped Diagnostic Gates for Interpretable Machine Learning
-Version: 0.3.0
+Version: 0.4.0
 Authors@R: c(
     person("Stefan", "Coors", email = "mail@stefancoors.de", role = c("aut","cre")),
     person("Clara S.", "Vetter", role = "aut"),
@@ -26,53 +26,46 @@ Description: Implements Claim-Scoped Diagnostic Gates (CSDG), a framework for
     and the assessment, and logs every claim checked in a session; properties
     that cannot be computed, such as the measurement and data, are judged by
     the researcher. Favorable evidence never offsets a contradicted property,
-    and no aggregate score is computed. The earlier 'AutoIML' workflow remains
-    available for compatibility.
+    and no aggregate score is computed.
+    Held-out permutation scores from 'xplainfi' can also be assessed.
 License: LGPL-3 + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 Depends:
     R (>= 4.3.0)
 Imports:
     checkmate,
-    cli,
     data.table,
     digest,
     ggplot2,
     jsonlite,
     mlr3,
-    mlr3measures,
     mlr3misc,
     parallel,
     R6,
     stats,
-    utils,
-    yaml
+    utils
 Suggests:
-    callr,
-    FNN,
     future,
     future.apply,
-    ggforce,
     glmnet,
-    iml,
     knitr,
     lgr,
     mlr3learners,
     mlr3pipelines,
     mlr3tuning,
     mlr3viz,
-    patchwork,
-    png,
-    ranger,
+    paradox,
     rmarkdown,
     rpart,
     testthat (>= 3.0.0),
     withr,
-    xgboost
+    xgboost,
+    xplainfi (>= 1.2.0),
+    yaml
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 URL: https://stefancoors.de/mlr3autoiml/, https://github.com/coorsaa/mlr3autoiml,
     https://github.com/mlr-org/mlr3, https://mlr3.mlr-org.com
 BugReports: https://github.com/coorsaa/mlr3autoiml/issues
+Config/roxygen2/version: 8.1.2

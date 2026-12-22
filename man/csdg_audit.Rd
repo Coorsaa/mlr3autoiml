@@ -68,6 +68,13 @@ This controls computation but does not change which gates the claim requires.}
 A \code{CSDGResult} object.
 }
 \description{
+\code{csdg_audit()} is the earlier audit interface of the package. It applies the criteria that the user supplies in
+\code{\link[=csdg_config]{csdg_config()}}; for example, it judges the stability of held-out PFI (G5) by the median pairwise top-k Jaccard
+agreement across resampling iterations against a cutoff that the user sets (\code{stability$min_top_k_overlap}). The
+default criteria of the article are those of \code{\link[=csdg_check]{csdg_check()}} and \code{\link[=csdg_assess]{csdg_assess()}}, and new analyses start from the
+analysis-first interface: \code{\link[=csdg_fit]{csdg_fit()}}, \code{\link[=csdg_importance]{csdg_importance()}}, a claim such as \code{\link[=claim_relies_mainly]{claim_relies_mainly()}},
+\code{\link[=csdg_check]{csdg_check()}}, and \code{\link[=csdg_assess]{csdg_assess()}} (\code{vignette("exploratory_workflow", package = "mlr3autoiml")}).
+
 Derives the gate plan of the claim (\code{\link[=csdg_gate_plan]{csdg_gate_plan()}}) and computes the diagnostics of the gates in the plan:
 held-out performance (G1), dependence and observed support (G2), calibration (G3a), decision curves (G3b),
 cross-validated local fidelity (G4), stability of held-out PFI (G5), comparison with similarly accurate models

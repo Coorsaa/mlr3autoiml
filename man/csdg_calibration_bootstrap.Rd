@@ -58,8 +58,8 @@ Values greater than one use forked processes where supported and otherwise fall 
 }
 \value{
 A list with point estimates and percentile intervals in \code{summary}, a flexible calibration curve with
-pointwise intervals in \code{curve}, descriptive bins in \code{bins}, bootstrap replicates, estimand definitions, an
-explicit deprecated-alias mapping in \code{metric_aliases}, a \code{grid_specification}, resampling metadata, and
+pointwise intervals in \code{curve}, descriptive bins in \code{bins}, bootstrap replicates, estimand definitions,
+the prediction grid, resampling metadata, and
 limitations.
 }
 \description{
@@ -76,5 +76,4 @@ The grid spans the empirical 0.01 and 0.99 prediction quantiles for classificati
 0.995 prediction quantiles for regression, using quantile type 8.
 Each grid point with a finite curve estimate receives equal weight, so the statistic is a discrete grid mean and
 not a numerical approximation to an integral under an empirical or continuous prediction distribution.
-The former name \code{integrated_absolute_calibration_error} remains in returned tables only as a deprecated alias.
 }

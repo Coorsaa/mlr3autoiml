@@ -7,7 +7,7 @@ test_that("claims derived from results record scope, selection, and exploratory 
   expect_identical(claim$selection, paste(
     "Formulated after inspecting the held-out PFI of XGBoost; a and b are its two leading predictors on average."
   ))
-  expect_identical(claim$record$model_scope, "learner")
+  expect_identical(claim$record$scope$model, "learner")
   expect_identical(claim$record$provenance$origin, "retrospective_exploratory")
   expect_identical(names(claim$scope), .csdg_scope_elements)
   expect_match(claim$scope$quantity, "training sets of 300 rows \\(3/4 of the sample\\)")
@@ -102,30 +102,26 @@ test_that("each fold of a rise needs the change and no larger decrease between a
     "fold; the largest decrease between adjacent grid points is 0.500 \\(fold 2\\)"))
   expect_match(.csdg_criteria_text(chk$criteria, claim, 4L), "minimum change 0.3, with no decrease beyond it")
   strict = csdg_check(claim, fits, min_change = 0.3, judgments = g0b_judged())
-  expect_identical(strict$table[check == "stability", status], "contradicted")
+  # Three of four folds hold; the shortfall leaves stability open.
+  expect_identical(strict$table[check == "stability", status], "open")
+  expect_match(strict$table[check == "stability", observation], "With fewer than 4 of 4 folds, stability is open")
   res = csdg_assess(strict)
-  expect_identical(res$assessment, "not_met")
+  expect_identical(res$assessment, "unresolved")
   expect_match(res$hints, "'higher at the 90th than at the 10th percentile' \\(claim_direction\\(monotone = FALSE")
   expect_s3_class(plot(strict), "ggplot")
   fall = suppressWarnings(claim_direction(fits, "x", direction = "fall"))
   expect_equal(.csdg_direction_reversals(fall, "lm"), fall$effect$max_increase)
-  old = claim
-  old$effect = claim$effect[, !c("max_decrease", "max_increase")]
-  old$monotone = NULL
-  chk_old = csdg_check(old, fits, judgments = g0b_judged())
-  expect_equal(chk_old$claim$effect$max_decrease, rep(0, 4L))
-  expect_identical(chk_old$table$observation,
-    csdg_check(claim_direction(fits, "x"), fits, judgments = g0b_judged())$table$observation)
 })
 
-test_that("a rise is not met when the ALE dips between adjacent grid points, but higher at the 90th percentile is", {
+test_that("a rise is unresolved when the ALE dips between adjacent grid points, but higher at the 90th percentile is met", {
   testthat::skip_if_not_installed("rpart")
   set.seed(6)
   n = 600L
   dat = data.frame(x = stats::runif(n, -2, 2), w = stats::rnorm(n))
   dat$y = dat$x + 1.5 * sin(4 * dat$x) + stats::rnorm(n, sd = 0.2)
   task = mlr3::as_task_regr(dat, target = "y", id = "wave")
-  fits = csdg_fit(task, list(tree = mlr3::lrn("regr.rpart", cp = 0.001)), folds = 5L, seed = 1L)
+  # Ten folds, so that the interval of the change, with its standard error doubled, clears the minimum change.
+  fits = csdg_fit(task, list(tree = mlr3::lrn("regr.rpart", cp = 0.001)), folds = 10L, seed = 1L)
   eff = csdg_effect(fits, "x")
   rise = claim_direction(eff, "x")
   expect_identical(rise$statement, "The predictions of decision tree rise with x.")
@@ -134,11 +130,11 @@ test_that("a rise is not met when the ALE dips between adjacent grid points, but
   expect_true(all(eff$changes$change >= minimum))
   expect_true(all(eff$changes$max_decrease > minimum))
   expect_identical(chk$table[check == "content", status], "supported")
-  expect_identical(chk$table[check == "stability", status], "contradicted")
+  expect_identical(chk$table[check == "stability", status], "open")
   expect_match(chk$table[check == "stability", observation], sprintf(
-    "in 0 of 5 folds; a decrease exceeds %s in 5 folds; the largest decrease between adjacent grid points is %s",
+    "in 0 of 10 folds; a decrease exceeds %s in 10 folds; the largest decrease between adjacent grid points is %s",
     .csdg_crit(minimum), .csdg_num(max(eff$changes$max_decrease))))
-  expect_identical(csdg_assess(chk)$assessment, "not_met")
+  expect_identical(csdg_assess(chk)$assessment, "unresolved")
   higher = claim_direction(eff, "x", monotone = FALSE)
   expect_identical(higher$statement,
     "The predictions of decision tree are higher at the 90th than at the 10th percentile of x.")
@@ -146,8 +142,34 @@ test_that("a rise is not met when the ALE dips between adjacent grid points, but
   expect_false(grepl("adjacent", higher$scope$quantity))
   chk_higher = csdg_check(higher, eff, judgments = g0b_judged())
   expect_identical(chk_higher$table[check == "stability", observation],
-    sprintf("The change in the claimed direction is at least %s in 5 of 5 folds.", .csdg_crit(minimum)))
+    sprintf("The change in the claimed direction is at least %s in 10 of 10 folds.", .csdg_crit(minimum)))
   expect_match(chk_higher$table[check == "content", observation], "Change in the claimed direction \\(higher\\)")
+  expect_match(chk_higher$table[check == "content", observation], "Corrected 95% interval, with the standard error doubled",
+    fixed = TRUE)
   expect_identical(csdg_assess(chk_higher)$assessment, "met")
+  # The content of a direction claim uses the interval rule: the lower limit of the corrected interval of the mean
+  # change, with its standard error doubled and K - 1 degrees of freedom, must reach the minimum change, in addition to
+  # the fold criterion of stability (G5).
+  changes = eff$changes[eff$changes$learner == "tree"][order(iteration)]$change
+  ratio = mean(fits$n_test) / mean(fits$n_train)
+  m = chk_higher$details$content$tree$margins
+  expect_equal(m$lower, mean(changes) - stats::qt(0.975, 9) * 2 * sqrt((1 / 10 + ratio) * stats::var(changes)))
+  between = (m$lower + min(changes)) / 2
+  expect_gt(between, m$lower)
+  narrow = csdg_check(higher, eff, judgments = g0b_judged(), min_change = between)
+  expect_identical(narrow$table[check == "stability", status], "supported")
+  expect_identical(narrow$table[check == "content", status], "open")
+  expect_identical(csdg_assess(narrow)$assessment, "unresolved")
   expect_error(claim_direction(eff, "x", monotone = NA), "monotone")
+  # The tree does not use w, so its ALE is flat: the change is a negligible difference, and the content stays open.
+  eff_w = csdg_effect(fits, "w")
+  flat = suppressWarnings(claim_direction(eff_w, "w"))
+  chk_flat = csdg_check(flat, eff_w, judgments = g0b_judged())
+  expect_identical(chk_flat$details$content$tree$margins$reason, "negligible")
+  expect_identical(chk_flat$table[check == "content", status], "open")
+  expect_match(chk_flat$table[check == "content", observation],
+    "Negligible difference: the interval of the change, [0, 0], lies within the minimum change of zero", fixed = TRUE)
+  expect_match(chk_flat$table[check == "content", observation], paste("the equivalence claim \"The predictions of",
+    "decision tree are about the same at the 10th and 90th percentiles of w; their difference lies within the minimum",
+    "change\""), fixed = TRUE)
 })

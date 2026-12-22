@@ -19,9 +19,8 @@ if (run) suppressWarnings(suppressPackageStartupMessages(library(future)))
 
 An explanation of a fitted model, such as permutation feature importance (PFI), suggests a conclusion: "the model
 relies mainly on these two predictors." Claim-Scoped Diagnostic Gates (CSDG) adds one question before such a conclusion
-is reported: does the evidence support this claim? The answer follows five steps: write the claim (Step 1), specify
-its scope (Step 2), derive the properties it requires (Step 3), evaluate the evidence for each (Step 4), and decide
-and report (Step 5). This vignette runs the steps in the order of an ordinary analysis on a simulated survey.
+is reported: does the evidence support this claim? The five steps are to specify the claim, define its scope, identify the required
+evidence, evaluate each requirement, and decide what to report. This vignette runs the steps in the order of an ordinary analysis on a simulated survey.
 `r if (!run) "The code is not run because the suggested packages mlr3learners, xgboost, or glmnet are not installed."`
 
 ```{r packages, message = FALSE, warning = FALSE}
@@ -87,8 +86,9 @@ plot(imp)
 
 For each learner, the printout gives the improvement over the model without predictors and 1% of it, the default
 minimum importance, in log-loss units; PFI values are not parts of the improvement, so they are compared with it in
-these units rather than as shares. The intervals are corrected resampled 95% intervals. In the plot, the bars are
-averages over folds, the points are folds, and the dashed line marks the minimum importance.
+these units, not as shares. The intervals are corrected resampled 95% intervals, reported descriptively;
+`csdg_check()` doubles their standard errors before it decides a property. In the plot, the bars are averages over
+folds, the points are folds, and the dashed line marks the minimum importance.
 
 ## Steps 1 and 2: the claim and its scope
 
@@ -121,12 +121,35 @@ chk1
 Each row is one property with its gate, check, and status. Under G2, the content compares the averages over folds:
 each named item is compared with every other item, and each margin, the PFI of the named item minus twice the PFI of
 the other item, must hold beyond Monte Carlo error, with the lower bound of its corrected interval at or above the
-smallest relevant difference; the observation reports the margins against the largest other item and the weakest of
-all comparisons. The minimum importance compares each named item with 1% of the improvement, the procedure records
-that the wording names marginal PFI, and the dependence screen reports how well the other predictors predict each
-named item. Under G5, the selection is repeated in each fold: `r txt(chk1$details$stability$xgboost$n_holds)` of
-`r txt(fits$K)` folds reproduce the claim. Held-out performance (G1) and ridge logistic regression (G6a) are context.
+smallest relevant difference. The interval doubles the corrected standard error (`se_factor = 2`), because the
+corrected interval itself is still too lenient with cross-validation, and triples it for two items that predict each
+other with R^2^ of at least .16 (`se_factor_dependent = 3`); no item predicts `fatigue` or `low_mood` that well, so
+every standard error of this claim is doubled. The observation reports the margins against the largest other item,
+the weakest of all comparisons, and its standard error next to its Monte Carlo standard error.
+The minimum importance compares each named item with 1% of the improvement, the procedure records that the wording
+names marginal PFI, and the extrapolation screen reports how well the other predictors predict each named item. Under
+G5, the selection is repeated in each fold: `r txt(chk1$details$stability$xgboost$n_holds)` of `r txt(fits$K)` folds
+reproduce the claim. Held-out performance (G1) and ridge logistic regression (G6a) are context.
 `print(chk1, details = TRUE)` adds each criterion and its relevance.
+
+```{r precision-1, include = FALSE}
+comparisons_20 = chk1$details$content$xgboost$comparisons
+n_imprecise = sum(comparisons_20$reason == "mc_precision")
+stopifnot(n_imprecise > 0L, identical(chk1$table[check == "content", status], "open"),
+  all(comparisons_20$se_factor == 2))
+```
+
+The content is open for another reason: with 20 permutations per fold, the Monte Carlo standard error of
+`r txt(n_imprecise)` of the `r txt(nrow(comparisons_20))` comparisons exceeds one tenth of its doubled standard
+error. Under the Monte Carlo rule of the article, such a property stays open until PFI with 500 permutations per fold
+has been computed, whatever its estimate. The next step recomputes PFI with 500 permutations and checks the same
+claim again (a larger `batch_size` computes the permutations in fewer predictions).
+
+```{r check-1-precise}
+imp500 = csdg_importance(fits, repetitions = 500, batch_size = 500, seed = 2)
+chk1 = csdg_check(claim1, imp500, judgments = g0b)
+chk1$table[check == "content", .(gate, status)]
+```
 
 ## Step 5: decision and report
 
@@ -159,7 +182,14 @@ The other predictors predict each wording almost perfectly (R^2^ =
 `r txt(sub("^0", "", num(chk2_marginal$details$dependence$r2[[1L]], 2L)))` in a linear regression on the other 11
 items). Marginal PFI can
 shift importance between such dependent predictors, so without a comparison that accounts for the dependence, the
-claim faces an unresolved threat under G2 and is `r txt(res2_marginal$label)`. Conditional PFI permutes one wording
+claim faces an unresolved threat under G2. The comparison itself falls under the tie rule: the two wordings predict
+each other with R^2^ of at least .16, so the learner's choice between them can be arbitrary, and the folds do not
+show it. Their order is therefore decided only by a twofold margin (the ratio criterion): the PFI of one wording
+minus twice that of the other, judged with the standard error tripled. On average, `r txt(claim2$first)` has more
+than twice the PFI of `r txt(claim2$second)`, but the interval of this ratio comparison does not clear the smallest
+relevant difference, so the comparison is open; new data would settle it only if one wording had at least twice the
+PFI of the other. The claim is
+`r txt(res2_marginal$label)`. Conditional PFI permutes one wording
 within the answers to the other, so the permuted inputs stay realistic. Passing the existing result to
 `csdg_importance()` adds it; the marginal values do not change.
 
@@ -171,18 +201,52 @@ res2
 ```
 
 ```{r assert-2, include = FALSE}
-stopifnot(identical(res2_marginal$assessment, "unresolved"), res2$assessment %in% c("not_met", "unresolved"))
+stopifnot(identical(res2_marginal$assessment, "unresolved"), identical(res2$assessment, "unresolved"),
+  identical(chk2_marginal$details$content$xgboost$margins$se_factor, 3),
+  identical(chk2_marginal$details$content$xgboost$margins$reason, "dependent_pair"),
+  chk2_marginal$details$content$xgboost$margins$ratio_estimate > 0,
+  identical(chk2_marginal$details$content$xgboost$margins$ratio_status, "open"),
+  identical(res2$check$details$procedure$xgboost$comparisons[comparison == "content", reason], "dependent_pair"))
 conditional_value = function(feature) {
   imp2$summary[learner == "xgboost" & type == "conditional" & feature_group == feature, mean_importance]
 }
 ```
 
 Once one wording is known, the other adds `r num(conditional_value(claim2$first), 2L)` (`r txt(claim2$first)`) and
-`r num(conditional_value(claim2$second), 2L)` (`r txt(claim2$second)`) log-loss units. The claim is
-`r txt(res2$label)` (decisive: `r txt(as.data.table(res2)$decisive_checks)`): neither wording adds information
-beyond the other, so the order holds only under marginal permutation, which the wording does not name. With
-`marginal_only = TRUE`, the claim would describe only marginal permutation. `csdg_loco()`, which refits the learners
+`r num(conditional_value(claim2$second), 2L)` (`r txt(claim2$second)`) log-loss units, less than the minimum
+importance. The claim is `r txt(res2$label)` (decisive: `r txt(as.data.table(res2)$decisive_checks)`): with
+conditional PFI, the order of the two wordings is open under the tie rule as well, because neither ratio comparison
+of their conditional PFI is supported, the shortfall below the minimum importance does not exceed its uncertainty, and the
+marginal comparison stays open under the tie rule. Neither wording adds much information beyond the other; a claim
+about the pair, with grouped PFI, avoids the choice between them.
+With `marginal_only = TRUE`, the claim would describe only marginal permutation, and its content would still be
+open. `csdg_loco()`, which refits the learners
 without each predictor, measures the same information; claims derived from it are checked in the same way.
+
+With the defaults, the tie rule applies to every comparison of two predictors without a ratio margin of at least 2:
+the comparison of an order claim, the comparisons of a top-k claim, and those of a relies-mainly claim with a factor
+below 2, each decided by the ratio criterion, and the equivalence revision of such a comparison, which stays open.
+The comparisons of a relies-mainly claim with a factor of at least 2 ("mainly", by default twice the PFI) between two
+predictors with R^2^ of at least .16 are decided by their own interval with the tripled standard error, and so are
+comparisons with a group of grouped PFI. Within a correlated pair, a supported comparison of a relies-mainly claim
+therefore entails the supported comparison of the top-k claim on the same predictors. Each comparison table reports
+the holding factor of a decided comparison (`holding_factor`), the largest factor of the standard error at which its
+status holds. Within correlated pairs, the defaults are calibrated by simulation up to about 1,000 cases; with more
+rows, `csdg_check()` prints a note with the holding factor of such a comparison when it decides a status, and the
+report of the assessment ends with it. Treat the comparison as open if its holding factor falls below the factor
+needed in a comparable simulation. When no simulation is comparable, report that the comparison falls outside the
+calibrated range (Supplement C of the article). The analyst makes this decision when reporting the result. The items here enter as numeric scores. Entered as categories (factors), a
+predictor enters the pairwise R^2^ with its indicator columns, so ordered items whose codes correlate .40 or more can
+fall below the cutoff, which was calibrated with continuous predictors; `csdg_check()` prints a note when a comparison
+of two such predictors with three or more categories decides a status, and the report of the assessment ends with it,
+after the note on the calibrated range. The note changes no status. A sparse
+learner, such as L1- or elastic-net-penalized regression, can keep one of two correlated predictors and drop the other. For a covered learner
+with such a penalty, such as a glmnet learner with `alpha > 0`, `csdg_check()` applies the default for a sparse
+learner, `dependence_scope = "all"`, and says so in a message: a comparison of two predictors with R^2^ of at least
+.16 is then open in every claim type. A `dependence_scope` in the call overrides it, for example when a simulation of
+the planned design supports a factor. For a pipeline with a predictor selection estimated on the training data, the
+scope is the analyst's setting (`csdg_check(claim, imp, dependence_scope = "all")`); a fixed selection of columns is
+not a sparse learner, and ridge logistic regression (`alpha = 0`) is not sparse.
 
 ## Steps 1 to 5 for a direction
 
@@ -218,8 +282,9 @@ This claim is `r txt(res4$label)`.
 
 ## Step 5 on new data
 
-`csdg_confirm()` applies claim 1 with the criteria of `chk1` to a new sample from the same population. Given a new
-task, it fits the same learners with the same resampling and seeds and computes PFI with the same settings; the two
+`csdg_confirm()` applies claim 1 with the criteria of `chk1` to a new sample from the same population. The full predictor set, including all competitors, and the learning procedure must match the original check. This also applies to precomputed results. Given a new
+task, it fits the same learners with the same resampling and seeds and computes PFI with the same settings (here 500
+permutations per fold); the two
 predictors are not selected again, the criteria were fixed before the new data were analyzed, and the judgment of G0b
 is carried over (pass `judgments` if the new data need their own). Rows of the new data that duplicate rows of the
 original data give a warning with their number.
@@ -234,7 +299,11 @@ conf1
 stopifnot(identical(conf1$assessment, "met"))
 ```
 
-Claim 1 is `r txt(conf1$label)`.
+Claim 1 is `r txt(conf1$label)`. This is select-then-test, the confirmation route of the article: the claim that the
+first sample suggested is tested on the new data under the interval rule, and the assessment on the new data
+decides. The article also evaluated, as a comparator, the defaults without doubling or tripling with the claim
+required in both samples; with correlated pairs of predictors, it passed up to 7.8% of the claims at the boundary of
+their criterion, so it is not recommended.
 
 ## Step 5: report every claim checked
 

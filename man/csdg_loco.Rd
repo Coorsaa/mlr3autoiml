@@ -45,9 +45,9 @@ It has the structure of a \code{\link[=csdg_importance]{csdg_importance()}} resu
 directly: \code{\link[=claim_relies_mainly]{claim_relies_mainly()}}, \code{\link[=claim_top_k]{claim_top_k()}}, and \code{\link[=claim_order]{claim_order()}} derive claims from it, whose wording begins
 with "In refits without each predictor (LOCO),", and \code{\link[=csdg_check]{csdg_check()}}, \code{\link[=csdg_assess]{csdg_assess()}}, and \code{\link[=csdg_confirm]{csdg_confirm()}} check
 and test them with the same criteria as claims about PFI.
-LOCO is computed once per fold, so the Monte Carlo rule does not apply; for learners with random elements (for
-example subsampling or internal tuning), the randomness of the refits enters the fold values and thus the
-corrected interval.
+LOCO is computed once per fold, so it has no Monte Carlo error and the Monte Carlo rule does not apply; for
+learners with random elements (for example subsampling or internal tuning), the randomness of the refits enters
+the fold values and thus the corrected interval.
 The cost is one refit per learner, fold, and predictor or group.
 }
 \examples{

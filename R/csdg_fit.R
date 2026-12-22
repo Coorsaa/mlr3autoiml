@@ -118,6 +118,38 @@ csdg_fit = function(task, learners = NULL, folds = 10L, resampling = NULL, measu
   invisible(TRUE)
 }
 
+# Compare configuration before fitting. AutoTuner hashes can change on a deep clone, and the
+# fitted learner inside a tuner contains the selected settings rather than the search protocol.
+.csdg_learner_specs = function(learners, covered) {
+  stats::setNames(lapply(covered, function(id) {
+    learner = learners[[id]]
+    if (inherits(learner, "Learner")) .csdg_learner_spec(learner)
+  }), covered)
+}
+
+.csdg_learner_spec = function(learner) {
+  config = function(x) list(class(x), x$id, x$param_set$values)
+  if (inherits(learner, "AutoTuner")) {
+    args = learner$instance_args
+    space = args$search_space %||% args$learner$param_set$search_space()
+    protocol = list(learner = .csdg_learner_spec(args$learner), tuner = config(learner$tuner),
+      resampling = config(args$resampling), splits = if (args$resampling$is_instantiated) args$resampling$hash,
+      measure = args$measure$hash, terminator = config(args$terminator), domains = space$domains, deps = space$deps,
+      trafo = space$extra_trafo, constraint = space$constraint, callbacks = args$callbacks)
+  } else if (inherits(learner, "GraphLearner")) {
+    graph = learner$graph
+    ops = lapply(graph$pipeops, function(op) {
+      if (inherits(op, "PipeOpLearner")) list(config(op), .csdg_learner_spec(op$learner)) else op$hash
+    })
+    protocol = list(ops = ops, edges = graph$edges)
+  } else {
+    protocol = learner$hash
+  }
+  fallback = learner$fallback
+  mlr3misc::calculate_hash(class(learner), learner$predict_type, learner$use_weights, learner$encapsulation,
+    if (!is.null(fallback)) .csdg_learner_spec(fallback), protocol)
+}
+
 # Suppresses mlr3 log messages below warnings; returns a function that restores the threshold.
 .csdg_quiet_mlr3 = function() {
   if (!requireNamespace("lgr", quietly = TRUE)) return(function() invisible(NULL))
@@ -170,6 +202,23 @@ csdg_fit = function(task, learners = NULL, folds = 10L, resampling = NULL, measu
     fold = vapply(labels, `[[`, integer(1L), "fold"))
 }
 
+# Repetitions and folds per repetition of the splits of `fits`, from the repetition and fold labels of the fold
+# scores: r repetitions of K-fold cross-validation give r x K iterations (`fits$K`). Every other resampling, and
+# results without fold scores, count as one repetition with one fold per iteration.
+.csdg_resampling_shape = function(fits) {
+  iterations = as.integer(fits$K)
+  single = list(repetitions = 1L, folds = iterations)
+  resample = if (length(fits$resamples)) fits$resamples[[1L]]
+  scores = if (!is.null(resample)) resample$fold_scores else fits$baseline$fold_scores
+  if (is.null(scores) || !all(c("repetition", "fold") %in% names(scores))) return(single)
+  r = data.table::uniqueN(scores$repetition)
+  K = data.table::uniqueN(scores$fold)
+  if (r < 2L || r * K != iterations || nrow(scores) != iterations) return(single)
+  per_repetition = table(scores$repetition)
+  if (any(per_repetition != K)) return(single)
+  list(repetitions = as.integer(r), folds = as.integer(K))
+}
+
 # Fold-model summary of one mlr3 ResampleResult in the form used by csdg_fold_pfi() (a CSDGResample).
 .csdg_rr_resample = function(rr, task, measures, split_map, name, models = TRUE) {
   rs = rr$resampling
@@ -218,6 +267,7 @@ csdg_fit = function(task, learners = NULL, folds = 10L, resampling = NULL, measu
       features = task$feature_names,
       n = task$nrow,
       labels = labels,
+      learner_specs = .csdg_learner_specs(learners, names(learners)),
       learner_ids = vapply(learners, `[[`, character(1L), "id"),
       learners = lapply(learners, function(l) {
         l = l$clone(deep = TRUE)

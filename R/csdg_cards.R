@@ -5,15 +5,9 @@ csdg_claim = function(
     id = "primary_claim",
     statement = NULL,
     claim_type = "predictive_performance",
-    target = NULL,
-    semantics = NULL,
     unit = NULL,
     population = NULL,
-    analytic_distribution = NULL,
-    model_scope = "fitted_model",
     setting_scope = "analytic_sample",
-    scientific_use = NULL,
-    explanation_design = NULL,
     claim_level = "substantive",
     use_claim = FALSE,
     claim_version = "C0",
@@ -28,42 +22,14 @@ csdg_claim = function(
     notes = NULL,
     provenance = NULL,
     quantity = NULL,
+    model = "fitted_model",
     procedure = NULL,
     data = NULL,
-    meaning = NULL,
-    use = NULL,
-    ...) {
-  dots = list(...)
-  .assert_named_dots(dots)
-  statement = statement %||% dots$claim %||% dots$text %||% dots$description
+    meaning = "model_description",
+    use = NULL) {
   if (is.null(statement)) {
     statement = "Claim statement not yet supplied."
   }
-  if (!is.null(dots$type)) claim_type = dots$type
-  if (!is.null(dots$types)) claim_type = dots$types
-  if (!is.null(dots$model)) {
-    if (!missing(model_scope) && !identical(model_scope, dots$model)) {
-      .csdg_stop("Supply either `model` or its legacy alias `model_scope`, not both with different values.")
-    }
-    model_scope = dots$model
-  }
-  if (!is.null(dots$setting)) setting_scope = dots$setting
-  if (!is.null(dots$subgroups)) subgroup_variables = dots$subgroups
-
-  merge_alias = function(new, old, new_name, old_name) {
-    if (!is.null(new) && !is.null(old) && !identical(new, old)) {
-      .csdg_stop(
-        "Supply either `%s` or its legacy alias `%s`, not both with different values.",
-        new_name, old_name
-      )
-    }
-    new %||% old
-  }
-  target = merge_alias(quantity, target, "quantity", "target")
-  explanation_design = merge_alias(procedure, explanation_design, "procedure", "explanation_design")
-  analytic_distribution = merge_alias(data, analytic_distribution, "data", "analytic_distribution")
-  scientific_use = merge_alias(use, scientific_use, "use", "scientific_use")
-
   allowed = c(
     "predictive_performance",
     "calibration",
@@ -79,32 +45,11 @@ csdg_claim = function(
   .assert_scalar_string(id, "id")
   .assert_scalar_string(statement, "statement")
   .assert_choice(claim_type, allowed, "claim_type", multiple = TRUE)
-  .assert_scalar_string(model_scope, "model_scope")
-  model_scope = .csdg_map_legacy(model_scope, .csdg_legacy_model_scopes, "Model value")
-  .assert_choice(model_scope, .csdg_model_scopes, "model")
-  if (!is.null(semantics)) {
-    .assert_choice(
-      semantics,
-      c("fitted_model_description", "hypothetical_model_query", "causal", "recourse"),
-      "semantics"
-    )
-    semantic_meaning = unname(.csdg_legacy_semantics[[semantics]])
-    .csdg_deprecate(semantics, paste0("meaning = ", semantic_meaning), "semantics")
-  }
-  if (!is.null(meaning)) {
-    .assert_choice(meaning, .csdg_meanings, "meaning")
-    if (!is.null(semantics) &&
-        xor(identical(meaning, "causal_claim"), identical(semantic_meaning, "causal_claim"))) {
-      .csdg_stop("`meaning = \"%s\"` contradicts the legacy `semantics = \"%s\"`.", meaning, semantics)
-    }
-  } else {
-    meaning = if (is.null(semantics)) "model_description" else semantic_meaning
-  }
-  semantics = semantics %||% if (identical(meaning, "causal_claim")) "causal" else "fitted_model_description"
+  .assert_choice(model, .csdg_model_scopes, "model")
+  .assert_choice(meaning, .csdg_meanings, "meaning")
   .assert_choice(claim_level, c("functional", "predictive", "substantive"), "claim_level")
   assert_flag(use_claim, .var.name = "use_claim")
   .assert_scalar_string(revision_relation, "revision_relation")
-  revision_relation = .csdg_map_legacy(revision_relation, .csdg_legacy_relations, "Revision relation")
   .assert_choice(
     revision_relation,
     c("original", .csdg_scope_relations),
@@ -119,12 +64,12 @@ csdg_claim = function(
     .csdg_stop("`parent_claim_id` is required for a revised or excluded claim.")
   }
   .assert_scalar_string(setting_scope, "setting_scope")
-  .assert_optional_character(target, "quantity")
+  .assert_optional_character(quantity, "quantity")
   .assert_optional_character(unit, "unit")
   .assert_optional_character(population, "population")
-  .assert_optional_character(analytic_distribution, "data")
-  .assert_optional_character(scientific_use, "use")
-  .assert_optional_character(explanation_design, "procedure")
+  .assert_optional_character(data, "data")
+  .assert_optional_character(use, "use")
+  .assert_optional_character(procedure, "procedure")
   .assert_optional_character(intended_users, "intended_users")
   .assert_optional_character(action, "action")
   .assert_optional_character(consequences, "consequences")
@@ -153,16 +98,9 @@ csdg_claim = function(
       id = id,
       statement = statement,
       claim_type = claim_type,
-      target = target,
-      semantics = semantics,
-      meaning = meaning,
       unit = unit,
       population = population,
-      analytic_distribution = analytic_distribution,
-      model_scope = model_scope,
       setting_scope = setting_scope,
-      scientific_use = scientific_use,
-      explanation_design = explanation_design,
       claim_level = claim_level,
       use_claim = use_claim,
       claim_version = claim_version,
@@ -177,29 +115,16 @@ csdg_claim = function(
       notes = notes,
       provenance = provenance,
       scope = list(
-        quantity = target,
-        model = model_scope,
-        procedure = explanation_design,
-        data = analytic_distribution,
+        quantity = quantity,
+        model = model,
+        procedure = procedure,
+        data = data,
         meaning = meaning,
-        use = scientific_use
-      ),
-      coordinates = list(
-        target = target,
-        model_scope = model_scope,
-        semantics = semantics,
-        analytic_distribution = analytic_distribution,
-        scientific_use = scientific_use,
-        explanation_design = explanation_design
+        use = use
       ),
       completeness = list(
         decision_fields_missing = names(missing_decision)[missing_decision]
-      ),
-      additional = dots[setdiff(
-        names(dots),
-        c("claim", "text", "description", "type", "types",
-          "model", "setting", "subgroups")
-      )]
+      )
     ),
     class = c("CSDGClaim", "list")
   )
@@ -211,8 +136,8 @@ csdg_claim = function(
 #' A revised claim is a new claim with its own record and assessment, linked to its predecessor.
 #' The function records the declared relation of the scope and does not infer that the revision is supported.
 #' A revision requires a new identifier.
-#' Provenance and the legacy `confirmatory` flag are not inherited: provide new documentary metadata explicitly;
-#' a claim written after the results were seen is exploratory.
+#' Supply the provenance and the prospective specification flag separately for each claim.
+#' A claim written after seeing the results is exploratory.
 #' Recording a revision does not remove the inferential consequences of outcome-dependent selection.
 #'
 #' @param claim A `CSDGClaim` to revise.
@@ -220,8 +145,7 @@ csdg_claim = function(
 #' @param statement Complete revised claim statement.
 #' @param claim_version Version label for the revised claim.
 #' @param revision_relation Relation of the revised scope to the predecessor's scope: `"same"`, `"narrower"`,
-#'   `"broader"`, or `"incomparable"`. The legacy value `"alternative_or_incomparable"` is accepted with a
-#'   deprecation warning.
+#'   `"broader"`, or `"incomparable"`.
 #' @param ... Named claim-card fields that replace fields inherited from `claim`, for example `model =
 #'   "fitted_model"` or `quantity = "..."`.
 #'
@@ -261,7 +185,6 @@ csdg_claim_revision = function(
   assert_string(claim_version, min.chars = 1L, .var.name = "claim_version")
   if (identical(id, claim$id)) .csdg_stop("A revised claim requires a new `id`; earlier claims are preserved.")
   assert_string(revision_relation, min.chars = 1L, .var.name = "revision_relation")
-  revision_relation = .csdg_map_legacy(revision_relation, .csdg_legacy_relations, "Revision relation")
   assert_choice(
     revision_relation,
     .csdg_scope_relations,
@@ -269,46 +192,7 @@ csdg_claim_revision = function(
   )
   replacements = list(...)
   .assert_named_dots(replacements)
-  if (!is.null(replacements$model)) {
-    replacements$model_scope = replacements$model
-    replacements$model = NULL
-  }
-  if (!is.null(replacements$model_scope)) {
-    replacements$model_scope = .csdg_map_legacy(replacements$model_scope, .csdg_legacy_model_scopes, "Model value")
-  }
-  if (!is.null(replacements$semantics)) {
-    .assert_choice(
-      replacements$semantics,
-      c("fitted_model_description", "hypothetical_model_query", "causal", "recourse"),
-      "semantics"
-    )
-    .csdg_deprecate(
-      replacements$semantics,
-      paste0("meaning = ", .csdg_legacy_semantics[[replacements$semantics]]),
-      "semantics"
-    )
-  }
-  inherited = unclass(claim)
-  inherited$completeness = NULL
-  inherited$coordinates = NULL
-  inherited$scope = NULL
-  inherited$additional = NULL
-  # A replacement under either name replaces both the scope element and its legacy alias.
-  aliases = c(quantity = "target", procedure = "explanation_design", data = "analytic_distribution",
-    use = "scientific_use", meaning = "semantics")
-  for (new_name in names(aliases)) {
-    old_name = aliases[[new_name]]
-    if (new_name %in% names(replacements) || old_name %in% names(replacements)) {
-      inherited[[new_name]] = NULL
-      inherited[[old_name]] = NULL
-    }
-  }
-  if (is.null(inherited$meaning) && is.null(replacements$meaning) && is.null(replacements$semantics)) {
-    inherited$meaning = claim$meaning %||% "model_description"
-  }
-  if (!is.null(replacements$meaning) && is.null(replacements$semantics)) {
-    inherited$semantics = NULL
-  }
+  inherited = c(unclass(claim)[setdiff(names(claim), c("scope", "completeness"))], claim$scope)
   inherited$id = id
   inherited$statement = statement
   inherited$claim_version = claim_version
@@ -317,11 +201,7 @@ csdg_claim_revision = function(
   inherited$provenance = NULL
   inherited$confirmatory = FALSE
   inherited = .recursive_modify(inherited, replacements)
-  # Legacy values supplied as replacements were reported above; inherited legacy fields are not reported again.
-  withCallingHandlers(
-    do.call(csdg_claim, inherited),
-    mlr3autoiml_deprecated = function(w) invokeRestart("muffleWarning")
-  )
+  do.call(csdg_claim, inherited)
 }
 
 .csdg_validate_claim_provenance = function(provenance) {

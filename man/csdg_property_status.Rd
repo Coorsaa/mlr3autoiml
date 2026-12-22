@@ -25,7 +25,7 @@ The constructors return the strings that \code{\link[=csdg_evidence_record]{csdg
 vocabulary of the package, so a misspelled status cannot enter a claim record.
 
 The open status is constructed by \code{open_status()} rather than \code{open()}, so that the package does not mask
-\code{\link[base:connections]{base::open()}}.
+\code{\link[base:open]{base::open()}}.
 }
 \examples{
 supported()

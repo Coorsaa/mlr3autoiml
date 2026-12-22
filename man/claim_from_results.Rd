@@ -72,7 +72,7 @@ Defaults to the first learner; \code{names(imp$pfi)} covers all.}
 \item{predictors}{Optional predictors to name; defaults to the \code{k} predictors with the largest average PFI.}
 
 \item{marginal_only}{If \code{TRUE}, the statement begins with "Under marginal permutation,"; grouped or conditional
-PFI that reverses the result then no longer contradicts the procedure property, and a flag of the dependence
+PFI that reverses the result then no longer contradicts the procedure property, and a flag of the extrapolation
 screen of \code{\link[=csdg_check]{csdg_check()}} is context rather than an unresolved threat.
 Not available for LOCO, whose wording always names the refits.}
 

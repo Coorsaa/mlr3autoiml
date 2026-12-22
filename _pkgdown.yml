@@ -8,6 +8,7 @@ reference:
   contents:
   - csdg_fit
   - csdg_importance
+  - as_csdg_importance
   - csdg_loco
   - csdg_effect
   - claim_relies_mainly
@@ -74,6 +75,7 @@ reference:
   - csdg_matched_setting_exclusion
   - csdg_transport_status
 - title: CSDG audit and reporting
+  desc: Use csdg_audit() for custom criteria and csdg_check() and csdg_assess() for the article defaults.
   contents:
   - csdg_audit
   - CSDGAudit
@@ -85,26 +87,6 @@ reference:
   - csdg_plot
   - csdg_plot_data
   - csdg_plot_legend
-- title: AutoIML workflow
-  contents:
-  - AutoIML
-  - AutoIMLResult
-  - GateResult
-  - autoiml
-  - guide_workflow
-  - make_claim_card
-  - make_measurement_card
-- title: AutoIML reporting and export
-  contents:
-  - report_card
-  - report_card_extended
-  - export_analysis_bundle
-  - export_audit_bundle
-  - save_analysis_plot
-  - save_analysis_table
-  - gate0_tables
-  - gate2_tables
-  - gate6_tables
 - title: Plot styling
   contents:
   - autoiml_palette
@@ -116,7 +98,3 @@ articles:
   contents:
   - exploratory_workflow
   - claim_scoped_diagnostic_gates
-- title: Legacy AutoIML workflow
-  navbar: Legacy AutoIML workflow
-  contents:
-  - legacy_autoiml

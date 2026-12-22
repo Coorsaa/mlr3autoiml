@@ -54,7 +54,7 @@
 #'   If `FALSE`, the claim states that the predictions are higher (or lower) at the upper than at the lower
 #'   percentile, which needs only the change between the percentiles.
 #' @param marginal_only If `TRUE`, the statement begins with "Under marginal permutation,"; grouped or conditional
-#'   PFI that reverses the result then no longer contradicts the procedure property, and a flag of the dependence
+#'   PFI that reverses the result then no longer contradicts the procedure property, and a flag of the extrapolation
 #'   screen of [csdg_check()] is context rather than an unresolved threat.
 #'   Not available for LOCO, whose wording always names the refits.
 #' @param refers_to `"variables"` if the claim names the analyzed variables, `"constructs"` if it names constructs
@@ -319,7 +319,8 @@ claim_direction = function(x, feature, direction = NULL, learners = NULL, probs 
   ))
   claim$statement = .csdg_derived_statement(claim, fits)
   claim$scope = .csdg_derived_scope(claim, fits, imp)
-  claim$source = list(task_id = fits$task_id, features = fits$features, loss = if (is.null(imp)) fits$loss else
+  claim$source = list(task_id = fits$task_id, features = fits$features,
+    learner_specs = fits$learner_specs[base$covered] %||% .csdg_learner_specs(fits$learners, base$covered), loss = if (is.null(imp)) fits$loss else
     imp$loss, K = fits$K, R = if (is.null(imp)) NA_integer_ else imp$repetitions, data_hash = fits$data_hash,
     quantity = if (identical(claim$kind, "direction")) "ale" else .csdg_quantity(imp))
   claim$origin = "retrospective_exploratory"
@@ -335,7 +336,7 @@ claim_direction = function(x, feature, direction = NULL, learners = NULL, probs 
     statement = claim$statement,
     claim_type = "global_explanation",
     quantity = claim$scope$quantity,
-    model_scope = if (length(claim$covered) > 1L) "several_models" else "learner",
+    model = if (length(claim$covered) > 1L) "several_models" else "learner",
     procedure = claim$scope$procedure,
     data = claim$scope$data,
     meaning = "model_description",

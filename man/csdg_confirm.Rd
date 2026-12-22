@@ -39,6 +39,29 @@ Applies a checked claim, with its criteria fixed, to new data: the named predict
 are not selected again, the criteria of \code{chk} are reused (relative criteria such as the minimum importance are
 recomputed on the new improvement; an absolute smallest relevant difference or minimum change is reused), and
 the selection rule is still applied in each new fold for the stability property.
+The reused criteria include the interval rule, the factor by which the standard error of each corrected interval
+is multiplied (\code{se_factor}, 2 by default, and \code{se_factor_dependent}, 3 by default, for two predictors that predict
+each other with \eqn{R^2} of at least \code{se_factor_r2}, .16 by default), the variance for repeated
+cross-validation, the Monte Carlo rule (\code{mc_precision}, 0.1 by default), and the tie rule with its scope, cutoff,
+and decision (\code{tie_decision}, by default the ratio criterion).
+The pairwise \eqn{R^2}, which sets the factor of an interval and the tie rule, is computed on the new data, as in
+\code{\link[=csdg_check]{csdg_check()}}: the larger \eqn{R^2} of the two least-squares regressions (with intercept) of one predictor on the
+other, on the rows of the new task in which both predictors are observed, with a factor, character, or logical
+predictor coded as one indicator column per level (as the outcome, the largest \eqn{R^2} over its indicator
+columns); a pair can therefore fall under the tie rule on the new data and not in the check, or the reverse.
+Within such a pair, the note on the calibrated range of the defaults (see \code{\link[=csdg_check]{csdg_check()}}) reads the number of rows
+of the new task and closes the report of the assessment, as in \code{\link[=csdg_assess]{csdg_assess()}}; the note on predictors entered as
+categories also reads the new task and closes the report as well (after the note on the calibrated range if both
+are present).
+A scope set by the analyst in the check is reused; a scope that the check took from the default is derived again
+as in \code{\link[=csdg_check]{csdg_check()}}: \code{"all"}, the default for a sparse learner, if a covered learner has an L1 or elastic-net
+penalty (with a message), and \code{"no_ratio"} otherwise.
+The outcome, complete set of model inputs, and learning procedure of each covered learner are fixed.
+For a ranking this preserves every original competitor.
+The procedure includes fixed settings, preprocessing, and any tuning method, search space, and budget.
+Fits and tuning outcomes can change with the new training data.
+A new task name or column order is allowed.
+Older checks can use their saved inputs and learner templates when these identify the original procedure.
 Judgments entered in \code{chk}, such as the judgment of G0b, are carried over unless \code{judgments} replaces them, and the
 learner labels are those of the claim.
 The claim record is rebuilt with \code{provenance$origin = "independently_confirmed"}, and the assessment is labeled
@@ -47,10 +70,19 @@ The origin \code{"independently_confirmed"} marks a test on new data with criter
 outcome: the assessment on the new data can be met, not met, or unresolved, so the value does not mean that the
 claim was confirmed.
 
+Confirmation route: \code{csdg_confirm(chk, new)} with a check under the defaults of \code{\link[=csdg_check]{csdg_check()}} is select-then-test,
+the route that the article recommends: the claim that the first sample suggested is tested on the new data under
+the interval rule, and the assessment on the new data decides; the exploratory assessment is reported as well.
+The article also evaluated, as a comparator, the defaults without doubling or tripling with the claim required in
+both samples; with correlated pairs of predictors, it passed up to 7.8\% of the claims at the boundary of their
+criterion, so it is not recommended.
+
 \code{new} is either a new \link[mlr3:Task]{mlr3::Task}, which is fitted with the learners, resampling, measure, and seeds of the
 check and analyzed with the same settings (PFI with the same repetitions, groups, and conditional PFI, or LOCO for
 the same predictors and groups), or a \code{\link[=csdg_importance]{csdg_importance()}} or \code{\link[=csdg_loco]{csdg_loco()}} result on new data computed by the
 analyst (for direction claims, also a \code{\link[=csdg_effect]{csdg_effect()}} or \code{\link[=csdg_fit]{csdg_fit()}} result).
+For a claim checked with imported PFI, compute xplainfi PFI on the new data and pass the result of
+\code{\link[=as_csdg_importance]{as_csdg_importance()}}.
 A result with another loss, other groups, or without the conditional PFI used in the check is an error; other
 numbers of folds or permutations give a warning.
 
@@ -75,6 +107,7 @@ fits = csdg_fit(simulate(1), learners, folds = 3, seed = 1)
 imp = csdg_importance(fits, repetitions = 5, seed = 2)
 g0b = csdg_judge("G0b", supported(), note = "Simulated variables, measured without error.")
 chk = csdg_check(claim_order(imp, c("a", "b")), imp, judgments = g0b)
+# Select-then-test: the assessment on the new data decides
 csdg_confirm(chk, simulate(2))
 }
 \seealso{

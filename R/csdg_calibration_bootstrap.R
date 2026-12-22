@@ -54,14 +54,6 @@
   .calibration_bootstrap_index_sampler(n, cluster, strata)()
 }
 
-.calibration_metric_aliases = function() {
-  data.table(
-    alias = "integrated_absolute_calibration_error",
-    canonical_estimand = "uniform_grid_mean_absolute_calibration_error",
-    alias_status = "deprecated_alias"
-  )
-}
-
 .calibration_flexible_curve = function(
     data,
     task_type,
@@ -169,7 +161,6 @@
 #' 0.995 prediction quantiles for regression, using quantile type 8.
 #' Each grid point with a finite curve estimate receives equal weight, so the statistic is a discrete grid mean and
 #' not a numerical approximation to an integral under an empirical or continuous prediction distribution.
-#' The former name `integrated_absolute_calibration_error` remains in returned tables only as a deprecated alias.
 #'
 #' @param predictions A `CSDGResample` or prediction data frame accepted by [csdg_calibration()].
 #' @param task_type Optional task type, either `"classif"` or `"regr"`.
@@ -191,8 +182,8 @@
 #' @param collapse_repeats Whether repeated predictions for the same row are averaged before calibration.
 #'
 #' @return A list with point estimates and percentile intervals in `summary`, a flexible calibration curve with
-#'   pointwise intervals in `curve`, descriptive bins in `bins`, bootstrap replicates, estimand definitions, an
-#'   explicit deprecated-alias mapping in `metric_aliases`, a `grid_specification`, resampling metadata, and
+#'   pointwise intervals in `curve`, descriptive bins in `bins`, bootstrap replicates, estimand definitions,
+#'   the prediction grid, resampling metadata, and
 #'   limitations.
 #' @export
 csdg_calibration_bootstrap = function(
@@ -328,18 +319,6 @@ csdg_calibration_bootstrap = function(
     canonical_estimand = get("estimand"),
     estimand_status = "canonical"
   )]
-  metric_aliases = .calibration_metric_aliases()
-  alias_summary = summary[
-    get("estimand") == metric_aliases$canonical_estimand[[1L]]
-  ]
-  alias_summary[, `:=`(
-    estimand = metric_aliases$alias[[1L]],
-    estimand_status = metric_aliases$alias_status[[1L]]
-  )]
-  summary = rbindlist(list(summary, alias_summary), use.names = TRUE)
-  bootstrap_summary[
-    , (metric_aliases$alias[[1L]]) := get(metric_aliases$canonical_estimand[[1L]])
-  ]
   curve = data.table(
     prediction = grid,
     estimate = point$curve,
@@ -376,7 +355,6 @@ csdg_calibration_bootstrap = function(
         "Maximum absolute flexible-curve deviation from the identity line over the displayed prediction grid"
       )
     ),
-    metric_aliases = metric_aliases,
     grid_specification = list(
       points = grid_points,
       lower_prediction = limits[[1L]],

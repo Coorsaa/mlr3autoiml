@@ -20,9 +20,7 @@ csdg_claim_relation(
 \item{claim}{A \code{CSDGClaim}, the revised claim.}
 
 \item{coordinate_relations}{A uniquely named character vector with one of \code{"same"}, \code{"narrower"}, \code{"broader"}, or
-\code{"incomparable"} for each scope element (\code{quantity}, \code{model}, \code{procedure}, \code{data}, \code{meaning}, \code{use}).
-The legacy names (\code{target}, \code{model_scope}, \code{explanation_design}, \code{analytic_distribution}, \code{semantics},
-\code{scientific_use}) and the value \code{"alternative_or_incomparable"} are accepted with a deprecation warning.}
+\code{"incomparable"} for each scope element (\code{quantity}, \code{model}, \code{procedure}, \code{data}, \code{meaning}, \code{use}).}
 
 \item{rationale}{A nonempty explanation of the declared scope relations.}
 
@@ -37,15 +35,12 @@ Required unless \code{proposition_relation = "unchecked"}.}
 \code{"change_of_question"}.
 A weakening requires \code{proposition_relation = "logical_weakening"}; a restriction without entailment requires a
 narrower scope and cannot be declared the same claim or a weakening; a change of question cannot be declared the
-same claim or a weakening. The legacy values \code{"context_restriction"} and \code{"scope_restriction"} (both now
-\code{"restriction_without_entailment"}) and \code{"estimand_change"} (now \code{"change_of_question"}) are accepted with a
-deprecation warning.}
+same claim or a weakening.}
 }
 \value{
 A \code{CSDGClaimRelation} list with \code{relation} (from the comparison of the claims), \code{scope_relation}
 (implied by the scope elements), the claim statements, the declarations, and the table \code{scope} with columns
-\code{element}, \code{parent_value}, \code{claim_value}, and \code{relation}. \code{context_relation} and \code{coordinates} (with legacy
-element names) are kept for compatibility.
+\code{element}, \code{parent_value}, \code{claim_value}, and \code{relation}.
 \code{semantic_status} is \code{"unchecked"} or \code{"declared_not_verified"}; it is not an assessment.
 }
 \description{

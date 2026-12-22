@@ -12,7 +12,10 @@ csdg_learner_pfi_interval(
   alternative = c("two.sided", "greater", "less"),
   feature_group = NULL,
   minus = NULL,
-  factor = 1
+  factor = 1,
+  se_factor = 1,
+  folds = NULL,
+  variance = NULL
 )
 }
 \arguments{
@@ -20,22 +23,36 @@ csdg_learner_pfi_interval(
 PFI result, supply \code{feature_group}; the per-fold values are then the fold importance of that group, minus
 \code{factor} times the fold importance of the group \code{minus} if given.}
 
-\item{n_train, n_test}{Numbers of training and test observations per fold: scalars or vectors of length K. Vectors
-are summarized by the ratio of their means. For a PFI result, \code{n_test} defaults to the fold sizes stored in it
-(\code{n_assessment}); \code{n_train} must be supplied.}
+\item{n_train, n_test}{Numbers of training and test observations per fold: scalars or vectors of the length of
+\code{values}. Vectors are summarized by the ratio of their means. For a PFI result, \code{n_test} defaults to the fold
+sizes stored in it (\code{n_assessment}); \code{n_train} must be supplied.}
 
 \item{level}{Confidence level.}
 
 \item{alternative}{\code{"two.sided"}, \code{"greater"} (lower limit only), or \code{"less"} (upper limit only).}
 
 \item{feature_group, minus, factor}{Used only when \code{values} is a \code{\link[=csdg_fold_pfi]{csdg_fold_pfi()}} result.}
+
+\item{se_factor}{Factor (at least 1) by which the corrected standard error is multiplied for the interval;
+\code{\link[=csdg_check]{csdg_check()}} uses 2, and 3 for a difference between two predictors that predict each other with \eqn{R^2} of
+at least .16.}
+
+\item{folds}{For repeated cross-validation: the number of folds K per repetition, when \code{values} holds the r K
+values of r repetitions (the length of \code{values} must be a multiple of \code{folds}); the t quantile then has K - 1
+degrees of freedom. \code{NULL} (default) treats the values as one repetition, with as many folds as values; for a
+\code{\link[=csdg_fold_pfi]{csdg_fold_pfi()}} result with several repetitions, it defaults to the number of folds stored in it.}
+
+\item{variance}{For repeated cross-validation: \code{"k"} or \code{"bouckaert_frank"} (see Description); \code{NULL} (default)
+uses \code{"k"}, the variance of \code{\link[=csdg_check]{csdg_check()}}.}
 }
 \value{
-A one-row \code{data.table} with \code{estimate} (mean of the values), \code{se} (corrected standard error), \code{lower},
-\code{upper}, \code{df}, \code{K}, \code{level}, \code{alternative}, \code{se_uncorrected} (\eqn{s/\sqrt{K}}), \code{correction_factor}
-(\eqn{1 + K n_{test}/n_{train}}, the ratio of the corrected to the uncorrected variance), \code{n_train}, and
-\code{n_test}; the attribute \code{note} states how to report the interval. If all values are equal, \code{se} is 0 and the
-interval is degenerate.
+A one-row \code{data.table} with \code{estimate} (mean of the values), \code{se} (corrected standard error, before
+\code{se_factor} is applied), \code{lower}, \code{upper} (\code{estimate} minus and plus the t quantile times \code{se_factor} times
+\code{se}), \code{df}, \code{K} (the number of values), \code{level}, \code{alternative}, \code{se_factor}, \code{folds} (per repetition),
+\code{repetitions}, \code{variance} (the variance used for repeated cross-validation), \code{se_uncorrected}
+(\eqn{s/\sqrt{K}}), \code{correction_factor} (the ratio of the corrected to the uncorrected variance,
+\eqn{1 + K n_{test}/n_{train}} for one repetition), \code{n_train}, and \code{n_test}; the attribute \code{note} states how to
+report the interval. If all values are equal, \code{se} is 0 and the interval is degenerate.
 }
 \description{
 Computes the corrected resampled t interval of Nadeau and Bengio (2003) for the mean of a learner-level quantity
@@ -47,14 +64,45 @@ the correction inflates the variance of the mean:
 where \eqn{s^2} is the sample variance of the K per-fold values (denominator K - 1).
 The interval uses the t distribution with K - 1 degrees of freedom.
 
-Reported descriptively: with K-fold cross-validation the corrected interval is still too lenient, so a property
-that hinges on it is open when the interval includes zero or excludes it by less than the smallest relevant
-difference fixed in the criterion (Step 4 of the article). When error control matters, the claim needs new data.
+With r repetitions of K-fold cross-validation (\code{folds = K}; Bouckaert and Frank, 2004), the estimate is the mean of
+all r K values, \eqn{s^2} is their sample variance, and the t quantile keeps K - 1 degrees of freedom.
+Repetitions reduce the noise of the split but reuse the same observations, so the variance keeps the factor 1/K of
+a single cross-validation: \eqn{(1/K + n_{test}/n_{train})\, s^2} (\code{variance = "k"}, the default).
+\code{variance = "bouckaert_frank"} gives the variance \eqn{(1/(r K) + n_{test}/n_{train})\, s^2} of Bouckaert and
+Frank (2004), which credits the repetitions and is more lenient; with one repetition the two agree.
+
+\code{se_factor} (f) multiplies the corrected standard error before the interval is formed:
+\eqn{\bar v \pm t f \hat\sigma_{corr}}, with \eqn{\bar v} the mean of the values and t the t quantile.
+With K-fold cross-validation the corrected interval is still too lenient, so \code{\link[=csdg_check]{csdg_check()}} doubles its standard
+error (\code{se_factor = 2}) for every property that hinges on such an interval and triples it (\code{se_factor_dependent = 3}) for a difference between two predictors that predict each other with \eqn{R^2} of at least .16
+(\code{se_factor_r2}), the interval rule of the article (Step 4).
+In the article's simulations (Supplement C), the doubled interval held for uncorrelated predictors (XGBoost, the
+random forest, and the lasso) and was at the nominal rate within Monte Carlo error at a correlation of .3 (least
+squares); the factor 3 and the cutoff .16 were set in designs with correlation .5 at n = 1,000.
+Within correlated pairs, the factor needed grew with n, so the tie rule of \code{\link[=csdg_check]{csdg_check()}} decides the comparisons of
+such pairs without a ratio margin of at least 2 (order, top-k, and a relies-mainly claim with a factor below 2) by
+the ratio criterion, a ratio comparison with factor 2 and the standard error tripled, and leaves the equivalence
+revision of such a comparison open.
+The default here, \code{se_factor = 1}, gives the corrected interval itself, reported descriptively.
+When error control matters, the claim needs new data.
 }
 \examples{
 csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032), n_train = 800, n_test = 200)
+# The interval that csdg_check() uses, with the standard error doubled
+csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032), n_train = 800, n_test = 200,
+  se_factor = 2)
+# For a difference between two predictors with R^2 of at least .16 on each other, tripled
+csdg_learner_pfi_interval(c(0.010, 0.014, 0.008, 0.016, 0.012), n_train = 800, n_test = 200,
+  se_factor = 3)
+# Two repetitions of 5-fold cross-validation: mean of the 10 values, t with 4 degrees of freedom
+csdg_learner_pfi_interval(c(0.030, 0.034, 0.028, 0.036, 0.032, 0.031, 0.035, 0.029, 0.033, 0.030),
+  n_train = 800, n_test = 200, folds = 5)
 }
 \references{
+Bouckaert, R. R., and Frank, E. (2004). Evaluating the replicability of significance tests for comparing learning
+algorithms. In Advances in Knowledge Discovery and Data Mining (PAKDD 2004), Lecture Notes in Computer Science,
+vol. 3056 (pp. 3-12). Springer.
+
 Nadeau, C., and Bengio, Y. (2003). Inference for the generalization error. Machine Learning, 52, 239-281.
 
 Molnar, C., Freiesleben, T., König, G., Herbinger, J., Reisinger, T., Casalicchio, G., Wright, M. N., and

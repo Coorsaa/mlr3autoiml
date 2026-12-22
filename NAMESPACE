@@ -38,11 +38,8 @@ S3method(print,CSDGResample)
 S3method(print,CSDGResult)
 S3method(summary,CSDGCheck)
 S3method(summary,CSDGImportance)
-export(AutoIML)
-export(AutoIMLResult)
 export(CSDGAudit)
-export(GateResult)
-export(autoiml)
+export(as_csdg_importance)
 export(autoiml_model_colors)
 export(autoiml_palette)
 export(claim_direction)
@@ -116,138 +113,130 @@ export(csdg_shapley_diagnostics)
 export(csdg_subgroup_metrics)
 export(csdg_summarize_local_fidelity)
 export(csdg_transport_status)
-export(export_analysis_bundle)
-export(export_audit_bundle)
-export(gate0_tables)
-export(gate2_tables)
-export(gate6_tables)
-export(guide_workflow)
-export(make_claim_card)
-export(make_measurement_card)
 export(open_status)
-export(report_card)
-export(report_card_extended)
-export(save_analysis_plot)
-export(save_analysis_table)
 export(supported)
 importFrom(R6,R6Class)
-importFrom(checkmate,"%??%")
-importFrom(checkmate,assert_atomic)
-importFrom(checkmate,assert_character)
-importFrom(checkmate,assert_choice)
-importFrom(checkmate,assert_class)
-importFrom(checkmate,assert_data_frame)
-importFrom(checkmate,assert_flag)
-importFrom(checkmate,assert_int)
-importFrom(checkmate,assert_integerish)
-importFrom(checkmate,assert_list)
-importFrom(checkmate,assert_logical)
-importFrom(checkmate,assert_multi_class)
-importFrom(checkmate,assert_number)
-importFrom(checkmate,assert_numeric)
-importFrom(checkmate,assert_string)
-importFrom(checkmate,assert_subset)
-importFrom(checkmate,assert_true)
-importFrom(checkmate,test_string)
-importFrom(cli,cli_abort)
-importFrom(cli,cli_inform)
-importFrom(cli,cli_warn)
-importFrom(data.table,":=")
-importFrom(data.table,.I)
-importFrom(data.table,.N)
-importFrom(data.table,.SD)
-importFrom(data.table,as.data.table)
-importFrom(data.table,copy)
-importFrom(data.table,data.table)
-importFrom(data.table,fcase)
-importFrom(data.table,fifelse)
-importFrom(data.table,frank)
-importFrom(data.table,fread)
-importFrom(data.table,is.data.table)
-importFrom(data.table,melt)
-importFrom(data.table,rbindlist)
-importFrom(data.table,rleid)
-importFrom(data.table,setattr)
-importFrom(data.table,setcolorder)
-importFrom(data.table,setnames)
-importFrom(data.table,setorder)
-importFrom(data.table,setorderv)
-importFrom(data.table,uniqueN)
+importFrom(checkmate,
+  "%??%",
+  assert_atomic,
+  assert_character,
+  assert_choice,
+  assert_class,
+  assert_data_frame,
+  assert_flag,
+  assert_int,
+  assert_integerish,
+  assert_list,
+  assert_logical,
+  assert_multi_class,
+  assert_number,
+  assert_numeric,
+  assert_string,
+  assert_subset,
+  assert_true,
+  test_string
+)
+importFrom(data.table,
+  ":=",
+  .I,
+  .N,
+  .SD,
+  as.data.table,
+  copy,
+  data.table,
+  fcase,
+  fifelse,
+  frank,
+  fread,
+  is.data.table,
+  melt,
+  rbindlist,
+  rleid,
+  setattr,
+  setcolorder,
+  setnames,
+  setorder,
+  setorderv,
+  uniqueN
+)
 importFrom(digest,digest)
-importFrom(ggplot2,aes)
-importFrom(ggplot2,annotate)
-importFrom(ggplot2,annotation_custom)
-importFrom(ggplot2,coord_cartesian)
-importFrom(ggplot2,coord_equal)
-importFrom(ggplot2,coord_fixed)
-importFrom(ggplot2,element_blank)
-importFrom(ggplot2,element_text)
-importFrom(ggplot2,expand_limits)
-importFrom(ggplot2,expansion)
-importFrom(ggplot2,facet_grid)
-importFrom(ggplot2,facet_wrap)
-importFrom(ggplot2,geom_abline)
-importFrom(ggplot2,geom_blank)
-importFrom(ggplot2,geom_col)
-importFrom(ggplot2,geom_errorbar)
-importFrom(ggplot2,geom_hline)
-importFrom(ggplot2,geom_label)
-importFrom(ggplot2,geom_line)
-importFrom(ggplot2,geom_point)
-importFrom(ggplot2,geom_rect)
-importFrom(ggplot2,geom_ribbon)
-importFrom(ggplot2,geom_segment)
-importFrom(ggplot2,geom_smooth)
-importFrom(ggplot2,geom_step)
-importFrom(ggplot2,geom_text)
-importFrom(ggplot2,geom_tile)
-importFrom(ggplot2,geom_vline)
-importFrom(ggplot2,ggplot)
-importFrom(ggplot2,ggplotGrob)
-importFrom(ggplot2,guide_legend)
-importFrom(ggplot2,guides)
-importFrom(ggplot2,labs)
-importFrom(ggplot2,margin)
-importFrom(ggplot2,position_nudge)
-importFrom(ggplot2,scale_color_identity)
-importFrom(ggplot2,scale_color_manual)
-importFrom(ggplot2,scale_fill_gradient)
-importFrom(ggplot2,scale_fill_gradient2)
-importFrom(ggplot2,scale_fill_manual)
-importFrom(ggplot2,scale_linetype_manual)
-importFrom(ggplot2,scale_shape_manual)
-importFrom(ggplot2,scale_size_area)
-importFrom(ggplot2,scale_x_continuous)
-importFrom(ggplot2,scale_x_discrete)
-importFrom(ggplot2,scale_y_continuous)
-importFrom(ggplot2,scale_y_discrete)
-importFrom(ggplot2,theme)
-importFrom(ggplot2,theme_void)
+importFrom(ggplot2,
+  aes,
+  annotate,
+  annotation_custom,
+  coord_cartesian,
+  coord_equal,
+  coord_fixed,
+  element_blank,
+  element_text,
+  expand_limits,
+  expansion,
+  facet_grid,
+  facet_wrap,
+  geom_abline,
+  geom_blank,
+  geom_col,
+  geom_errorbar,
+  geom_hline,
+  geom_label,
+  geom_line,
+  geom_point,
+  geom_rect,
+  geom_ribbon,
+  geom_segment,
+  geom_smooth,
+  geom_step,
+  geom_text,
+  geom_tile,
+  geom_vline,
+  ggplot,
+  ggplotGrob,
+  guide_legend,
+  guides,
+  labs,
+  margin,
+  position_nudge,
+  scale_color_identity,
+  scale_color_manual,
+  scale_fill_gradient,
+  scale_fill_gradient2,
+  scale_fill_manual,
+  scale_linetype_manual,
+  scale_shape_manual,
+  scale_size_area,
+  scale_x_continuous,
+  scale_x_discrete,
+  scale_y_continuous,
+  scale_y_discrete,
+  theme,
+  theme_void
+)
 importFrom(grid,unit)
 importFrom(jsonlite,toJSON)
-importFrom(mlr3,TaskClassif)
-importFrom(mlr3,TaskRegr)
-importFrom(mlr3measures,auc)
-importFrom(mlr3measures,bbrier)
-importFrom(mlr3measures,logloss)
-importFrom(mlr3measures,mbrier)
-importFrom(mlr3misc,map_dtr)
+importFrom(mlr3,
+  TaskClassif,
+  TaskRegr
+)
 importFrom(parallel,mclapply)
-importFrom(stats,coef)
-importFrom(stats,cor)
-importFrom(stats,glm)
-importFrom(stats,lm)
-importFrom(stats,median)
-importFrom(stats,model.matrix)
-importFrom(stats,na.omit)
-importFrom(stats,predict)
-importFrom(stats,qnorm)
-importFrom(stats,quantile)
-importFrom(stats,reorder)
-importFrom(stats,sd)
-importFrom(stats,setNames)
-importFrom(stats,var)
+importFrom(stats,
+  coef,
+  cor,
+  glm,
+  lm,
+  median,
+  model.matrix,
+  na.omit,
+  predict,
+  qnorm,
+  quantile,
+  reorder,
+  sd,
+  setNames,
+  var
+)
 importFrom(tools,toTitleCase)
-importFrom(utils,combn)
-importFrom(utils,head)
-importFrom(utils,modifyList)
+importFrom(utils,
+  combn,
+  head,
+  modifyList
+)
